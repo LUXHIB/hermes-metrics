@@ -7,7 +7,7 @@
 **Know where every token goes, and what it costs.**
 Tokens and API-equivalent cost per model, project, day and task, inside [Hermes Agent](https://hermes-agent.nousresearch.com/docs).
 
-![version](https://img.shields.io/badge/version-0.12.0-ffe6cb?labelColor=041c1c)
+![version](https://img.shields.io/badge/version-0.13.0-ffe6cb?labelColor=041c1c)
 ![Hermes plugin](https://img.shields.io/badge/Hermes-plugin-ffe6cb?labelColor=041c1c)
 ![licence](https://img.shields.io/badge/licence-MIT-ffe6cb?labelColor=041c1c)
 
@@ -23,7 +23,7 @@ Requires Hermes 1.1.0 or newer.
 hermes plugins install Zacaria/hermes-metrics --enable
 ```
 
-Then open the **Usage** tab in the web dashboard or the desktop app, or run `/usage-dashboard`. It works on any Hermes install, with the history you already have: it reads your Hermes databases read-only and needs no other plugin ([what it reads, writes and calls](#what-usage-reads-writes-and-calls)). It follows the Hermes theme and time zone.
+Then open the **Usage** tab in the web dashboard or the desktop app, or run `/usage-dashboard`. It works on any Hermes install, with the history you already have: it reads your Hermes databases read-only and needs no other plugin ([what it reads, writes and calls](#what-usage-reads-writes-and-calls)). It follows the Hermes theme and time zone. When Pilotage is installed with its request form on, its button also appears on the Usage page.
 
 ## Features
 

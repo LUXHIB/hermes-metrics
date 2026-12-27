@@ -45,7 +45,7 @@ Errors for both: 404 missing finding, 409 unknown or expired preview, 422 invali
 
 ## `GET health`
 
-`{"ok": true, "version": "0.12.0"}`
+`{"ok": true, "version": "0.13.0"}`
 
 ## Files
 
