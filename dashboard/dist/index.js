@@ -344,7 +344,7 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
       !expanded&&matches.length>5&&!query?h('button',{type:'button',className:'hm-rack-more',onClick:()=>setExpanded(true)},'Show all '+number(matches.length,0)+' projects'):null);
   }
   // Pilotage's request form (text, images, microphone); nothing shows unless Pilotage is installed with requests on.
-  function PilotageRequest() {
+  function RequestSlot() {
     const [,redraw] = useState(0);
     useEffect(() => { const ready = () => redraw(n => n + 1); window.addEventListener('pilotage-request',ready); return () => window.removeEventListener('pilotage-request',ready); },[]);
     return window.PilotageRequest ? h(window.PilotageRequest,{project:'hermes-metrics'}) : null;
@@ -564,7 +564,7 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
         (address.range||address.day)&&h('div',{className:'hm-zoom'},h('button',{type:'button',onClick:()=>navigate({range:null,day:null})},'Range: '+(address.day?date(localTime(address.day),{month:'short',day:'numeric',year:'numeric'}):date(range[0])+' – '+date(range[1]))+' ×'),address.range&&h('button',{type:'button',disabled:!zoomHistory.length,onClick:()=>moveZoom(true)},'← Back'),address.range&&h('button',{type:'button',disabled:!zoomForward.length,onClick:()=>moveZoom(false)},'Forward →')),
         h('section',{id:'hm-panel',role:'tabpanel','aria-labelledby':'hm-tab-'+address.tab,className:'hm-panel',ref:panelRef},refreshing&&h(BusyBar),refreshing&&h('span',{role:'status',className:'hm-sr'},'Loading figures...'),h('div',{className:stale?'hm-stale':undefined},h('h2',null,question[address.tab]),answer&&h('p',{className:'hm-answer'},answer),panelControls,
           errors.insights&&needs.includes('insights')&&h(Alert,{retry:errors.summary?null:()=>setRetry(n=>n+1)},'Could not load the cost data: '+errors.insights),content),
-          h('details',{className:'hm-how'},h('summary',null,'How it is calculated'),h('p',null,({costs:'Costs are what the same tokens would cost at API rates; subscriptions are not billed per token. Tokens include input, output, cache reads and cache writes.',models:'Levels come from tool calls, active time and model calls. Costs are API-rate equivalents; subscriptions are not billed per token.',leads:'Savings are estimates at API rates from the usage recorded in this period. Each button opens the matching tasks.',tasks:'A task is a Kanban card, a sub-agent run or one chat request started in the selected period. Levels come from tool calls, active time and model calls.'})[address.tab])))))),h(PilotageRequest,{key:'request'})];
+          h('details',{className:'hm-how'},h('summary',null,'How it is calculated'),h('p',null,({costs:'Costs are what the same tokens would cost at API rates; subscriptions are not billed per token. Tokens include input, output, cache reads and cache writes.',models:'Levels come from tool calls, active time and model calls. Costs are API-rate equivalents; subscriptions are not billed per token.',leads:'Savings are estimates at API rates from the usage recorded in this period. Each button opens the matching tasks.',tasks:'A task is a Kanban card, a sub-agent run or one chat request started in the selected period. Levels come from tool calls, active time and model calls.'})[address.tab])))))),h(RequestSlot,{key:'request'})];
   }
   window.__HERMES_PLUGINS__.register('hermes-metrics',Page);
 })();
