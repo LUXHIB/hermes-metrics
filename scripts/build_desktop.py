@@ -19,6 +19,12 @@ FOOTER = """export default {id:'hermes-metrics',name:'Usage',register(ctx) {
   document.head.appendChild(style);
   ctx.onDispose(()=>style.remove());
   ctx.registerMany([{id:'page',area:ROUTES_AREA,title:'Usage',data:{path:'/usage'},render:()=>h(Page)}, {id:'nav',area:SIDEBAR_NAV_AREA,order:41,data:{codicon:'credit-card',label:'Usage',path:'/usage'}}]);
+  const query = new URLSearchParams(location.search);
+  if (query.has('usage')) {
+    query.delete('usage');
+    history.replaceState(history.state, '', location.pathname + (query.size ? '?' + query : '') + location.hash);
+    setTimeout(() => host.navigate('/usage'), 0);
+  }
 }};
 """
 

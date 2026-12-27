@@ -14,6 +14,11 @@ def test_desktop_bundle_is_in_sync():
     assert result.returncode == 0, result.stderr
 
 
+def test_desktop_deep_link():
+    result = subprocess.run(['node', '--test', str(ROOT / 'tests/ui/deep-link.mjs')], cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_desktop_bundle_inserts_its_style():
     if not (ROOT / 'tests/ui/node_modules').exists():
         pytest.skip('browser tests need `npm install` in tests/ui')
