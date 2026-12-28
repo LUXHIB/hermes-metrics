@@ -48,9 +48,13 @@ Send JSON `{"days": 7, "key": "finding-key", "preview": "id", "board": "slug"}`.
 
 Errors for both: 404 missing finding, 409 unknown or expired preview, 422 invalid days, key over 300 characters or unknown board, 503 unavailable Kanban. Neither creates a board database.
 
+## `GET context?days=7`
+
+Returns the common contract, selected profiles, period, timezone, warming, failure and errors, plus `since`, `alert`, `agents` and `compactions`. Each agent has its compression `threshold`, session count, average start size, cached share, compression count, median-window `change` and session `types`. Each type has its averages, estimated `causes`, `unattributed`, `change`, and daily rows. Compactions contain up to 50 `cards` and `conversations` each. Changes compare the last 24 hours with the preceding seven days, independently of `days`, for `card` and `chat` types only (`null` otherwise). The endpoint returns the last cached result while refreshing asynchronously.
+
 ## `GET health`
 
-`{"ok": true, "version": "0.15.0"}`
+`{"ok": true, "version": "0.16.0"}`
 
 ## Files
 

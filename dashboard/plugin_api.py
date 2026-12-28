@@ -26,6 +26,7 @@ import hm_fix as fix
 import hm_events as events
 import hm_core as core
 import hm_quota as quota
+import hm_context as context
 
 
 def _pricing_table():
@@ -33,13 +34,17 @@ def _pricing_table():
     return get_pricing_entry
 
 
-def wire(events, core, fix):
+def wire(events, core, fix, context):
+    from agent.model_metadata import estimate_tokens_rough
+    from hermes_cli.config import DEFAULT_CONFIG
     events.host_home = get_hermes_home
     core._pricing_table = _pricing_table
     fix.kb, fix.profiles = kanban_db, profiles
+    context.estimate = estimate_tokens_rough
+    context.compression_defaults = DEFAULT_CONFIG.get('compression', {})
 
 
-wire(events, core, fix)
+wire(events, core, fix, context)
 
 router = APIRouter()
 
@@ -53,6 +58,11 @@ def period(days):
 @router.get('/summary')
 def get_summary(days: int = 7):
     return JSONResponse(aggregation.get_cached(period(days)))
+
+
+@router.get('/context')
+def get_context(days: int = 7):
+    return JSONResponse(context.get_cached(period(days)))
 
 
 @router.get('/insights')

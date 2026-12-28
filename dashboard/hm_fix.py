@@ -4,6 +4,7 @@ import contextlib
 import datetime as dt
 import logging
 import json
+import importlib.util
 import os
 import subprocess
 import sys
@@ -172,6 +173,26 @@ def preview(days, key, home):
     return dict(card, preview=token, board=board, boards=boards, card=available['cards'].get(key))
 
 
+def run_kanban(home, args, body):
+    home = Path(home).resolve()
+    env = {k: v for k, v in os.environ.items() if k not in ('HERMES_KANBAN_DB', 'HERMES_KANBAN_BOARD')}
+    env.update(HERMES_HOME=str(home), HERMES_KANBAN_HOME=str(summary.root_of(home)))
+    try:
+        location = Path(kb.__file__).resolve().parents[1] if kb else Path(importlib.util.find_spec('hermes_cli').origin).resolve().parents[1]
+        result = subprocess.run([sys.executable, '-m', 'hermes_cli.main', '-p', profile_name(home), 'kanban', *args],
+                                cwd=location, env=env, input=body, text=True, capture_output=True, timeout=60)
+        if result.returncode:
+            logger.error('hermes-metrics: Kanban CLI failed: %s', result.stderr)
+            raise Unavailable()
+        created = json.loads(result.stdout)
+        if not isinstance(created.get('id'), str) or not created['id'] or not isinstance(created.get('status'), str) or not created['status']:
+            raise ValueError('invalid card result')
+        return created
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
+        logger.error('hermes-metrics: Kanban CLI failed: %s', error)
+        raise Unavailable() from error
+
+
 def create(days, key, token, board, home):
     with LOCK:
         available = state(home)
@@ -188,23 +209,8 @@ def create(days, key, token, board, home):
             raise Expired()
         home = Path(home).resolve()
         card = shown[2]
-        env = {k: v for k, v in os.environ.items() if k not in ('HERMES_KANBAN_DB', 'HERMES_KANBAN_BOARD')}
-        env.update(HERMES_HOME=str(home), HERMES_KANBAN_HOME=str(summary.root_of(home)))
-        try:
-            result = subprocess.run([sys.executable, '-m', 'hermes_cli.main', '-p', profile_name(home), 'kanban', '--board', board,
-                                     'create', card['title'], '--assignee', card['assignee'], '--body-file', '-',
-                                     '--workspace', 'scratch', '--created-by', 'usage', '--idempotency-key', 'usage-fix:' + key, '--json'],
-                                    cwd=Path(kb.__file__).resolve().parents[1], env=env, input=card['body'],
-                                    text=True, capture_output=True, timeout=60)
-            if result.returncode:
-                logger.error('hermes-metrics: Kanban CLI failed: %s', result.stderr)
-                raise Unavailable()
-            created = json.loads(result.stdout)
-            card_id, status = created['id'], created['status']
-            if not isinstance(card_id, str) or not card_id or not isinstance(status, str) or not status:
-                raise ValueError('invalid card result')
-        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
-            logger.error('hermes-metrics: Kanban CLI failed: %s', error)
-            raise Unavailable() from error
+        created = run_kanban(home, ['--board', board, 'create', card['title'], '--assignee', card['assignee'], '--body-file', '-',
+                                    '--workspace', 'scratch', '--created-by', 'usage', '--idempotency-key', 'usage-fix:' + key, '--json'], card['body'])
+        card_id, status = created['id'], created['status']
         PREVIEWS.pop(token)
         return {'board': board, 'card_id': card_id, 'status': status, 'created': True}

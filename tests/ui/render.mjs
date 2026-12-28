@@ -9,6 +9,7 @@ const root = new URL('../../', import.meta.url);
 const packageFile = (name, file) => join(dirname(createRequire(import.meta.url).resolve(name+'/package.json')), file);
 const systemChromium = '/usr/bin/chromium';
 export const fixture = name => JSON.parse(readFileSync(new URL(`tests/fixtures/${name}.sample.json`, root)));
+export const contextFixture = () => JSON.parse(readFileSync(new URL('tests/ui/context.sample.json',root)));
 export const units = (() => { const s=fixture('summary'); return s.tasks.map(row => Object.fromEntries(s.task_columns.map((c,i)=>[c,row[i]]))); })();
 const files = {'/':'tests/ui/harness.html','/index.js':'dashboard/dist/index.js','/style.css':'dashboard/dist/style.css','/react.js':packageFile('react','umd/react.development.js'),'/react-dom.js':packageFile('react-dom','umd/react-dom.development.js')};
 export const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || (existsSync(systemChromium) ? systemChromium : undefined),headless:true,args:['--no-sandbox']});
@@ -45,14 +46,15 @@ export async function makePage({width=1280, desktop=false, server={}, thrown=nul
         (server.reserveValues ||= {})[body.subscription]=body.percent;
         return route.fulfill({json:quotaFixture(server)});
       }
-      const status=['summary','insights','quota'].includes(name) ? server.status?.[name] : 404;
+      const status=['summary','insights','quota','context'].includes(name) ? server.status?.[name] : 404;
       if(status) return route.fulfill({status,json:{detail:status===404?'Not Found':'upstream answered 404'}});
       if(name==='quota') { const data=quotaFixture(server); if(server.contract) data.contract=server.contract; return route.fulfill({json:data}); }
-      const data=fixture(server.cold && !server.ready ? 'cold-'+name : name);
+      const cold=server.cold && !server.ready;
+      const data=name!=='context' ? fixture(cold ? 'cold-'+name : name) : {...contextFixture(),...(cold?{warming:true,since:null,agents:[],compactions:{cards:[],conversations:[]}}:{})};
       if(server.stale) data.warming=true;
       if(server.contract) data.contract=server.contract;
       if(server.failure) {data.failure=server.failure;data.errors=[...(data.errors||[]),server.failure];}
-      server.edit?.(name,data);
+      (name==='context' ? server.context : server.edit && (d=>server.edit(name,d)))?.(data);
       return route.fulfill({json:data});
     }
     let file=files[path]; if(!file) return route.fulfill({status:404});
@@ -62,7 +64,7 @@ export async function makePage({width=1280, desktop=false, server={}, thrown=nul
     if(path==='/' && panel) body=body.toString().replace('<div id="root">',`<div id="root" style="width:${panel}px;margin-left:240px">`);
     if(desktop && path==='/index.js') {
       body=readFileSync(new URL('desktop/plugin.js',root),'utf8')
-        .replace("import * as sdk from '@hermes/plugin-sdk';", "const sdk = {host:{openSession:async id=>{if(window.failSession)throw Error('failed');window.openedSession=id;}}, ROUTES_AREA:'routes', SIDEBAR_NAV_AREA:'nav'};")
+        .replace("import * as sdk from '@hermes/plugin-sdk';", "const sdk = {host:{openSession:async id=>{if(window.failSession)throw Error('failed');window.openedSession=id;},navigate:window.hmNavigate}, ROUTES_AREA:'routes', SIDEBAR_NAV_AREA:'nav'};")
         .replace("import * as React from 'react';", 'const React = window.React;')
         .replace('export default {', 'const plugin = {') + `
 plugin.register({os:window.hmOs,rest: (path,options) => {window.restCalls ||= [];window.restCalls.push({path,options});return fetch('/api/plugins/hermes-metrics'+path,{...options,headers:options?.body?{'Content-Type':'application/json'}:undefined,body:options?.body?JSON.stringify(options.body):undefined}).then(async r=>{if(r.ok)return r.json();const thrown=window.hmThrown||{message:r.status+': '+await r.text()};throw Object.assign(Error(thrown.message),thrown);});},onDispose:()=>{},registerMany:items=>ReactDOM.createRoot(document.getElementById('root')).render(items.find(i=>i.id==='page').render())});`;
@@ -80,7 +82,7 @@ export async function open(page,url='/?days=7') { const response=page.waitForRes
 export const params = page => new URL(page.url()).searchParams;
 export {assert};
 
-export const tabs=[['Costs','Where does the money go?',['By model','By project','Calendar','Hours']],['Quotas','What is using up my quotas?',[]],['Models','Which model does which kind of task?',[]],['Savings','What should change first?',[]],['Tasks','What did each task cost?',['List','With sub-agents','Timeline','Duration and cost','Started tasks','By profile']]];
+export const tabs=[['Costs','Where does the money go?',['By model','By project','Calendar','Hours']],['Quotas','What is using up my quotas?',[]],['Context','What does a new conversation cost?',[]],['Models','Which model does which kind of task?',[]],['Savings','What should change first?',[]],['Tasks','What did each task cost?',['List','With sub-agents','Timeline','Duration and cost','Started tasks','By profile']]];
 export const tabButton = (page,name) => page.getByRole('tab',{name:new RegExp('^'+name+'( \\d+)?$')});
 /** Visits every tab and sub-view; `check(label, subview)` runs on each one. */
 export async function eachView(page,check) {

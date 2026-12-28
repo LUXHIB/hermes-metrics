@@ -3,8 +3,10 @@ from hermes_sdk import Plugin, model
 
 try:
     from .dashboard.hm_events import EventRecorder, home_path
+    from .dashboard import hm_context
 except ImportError:
     from dashboard.hm_events import EventRecorder, home_path
+    from dashboard import hm_context
 
 plugin = Plugin()
 recorders = {}
@@ -41,3 +43,9 @@ def command(ctx, args):
         return str(url).rstrip('/') + '/usage'
     except Exception:
         return 'http://127.0.0.1:9119/usage'
+
+
+if hasattr(plugin, 'idle_task'):
+    @plugin.idle_task('context-alert', interval_hours=1, min_idle_hours=0)
+    def context_alert(services, run):
+        return hm_context.check_alert(home_path(services.profile_home))

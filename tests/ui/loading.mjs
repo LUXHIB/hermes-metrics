@@ -39,7 +39,7 @@ async function outdated(options,server){
     await page.getByRole('alert').getByText(restart,{exact:true}).waitFor();
     assert.equal(await page.locator('main').innerText(),restart);
     await pastNextPoll(page);
-    assert.deepEqual([...requests].sort(),['insights','quota','summary'],'no polling');
+    assert.deepEqual([...requests].sort(),['context','insights','quota','summary'],'no polling');
     assert.deepEqual(await frenchIn(page),[]);
     assert.deepEqual(errors,[]);
   } finally {await page.close();}

@@ -154,7 +154,7 @@
 @container hm (min-width:901px){.hm-root #hm-subagent-tasks:has(.hm-session-icon) .hm-task-bar{grid-template-columns:minmax(150px,1fr) minmax(100px,2fr) auto 28px;min-height:53px}}
 @container hm (max-width:900px){.hm-root .hm-task-bar>.hm-session-icon{right:4px;top:4px}.hm-root .hm-panel .hm-table tr:has(.hm-session-cell) td:first-child{min-width:0}.hm-root .hm-task-bar>div:first-child{min-width:0}}
 /* The four views fit a phone: pictogram above its name, nothing to scroll. */
-@container hm (max-width:640px){.hm-root .hm-tabs{gap:0;overflow-x:visible}.hm-root .hm-tabs button{position:relative;flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:3px;padding:6px 2px;min-height:52px;font-size:13px}.hm-root .hm-tabs .hm-badge{position:absolute;top:2px;left:calc(50% + 10px)}}
+@container hm (max-width:640px){.hm-root .hm-tabs{gap:0;overflow-x:visible}.hm-root .hm-tabs button{position:relative;flex:1 1 auto;min-width:0;flex-direction:column;justify-content:center;gap:3px;padding:6px 2px;min-height:52px;font-size:13px}.hm-root .hm-tabs .hm-badge{position:absolute;top:2px;left:calc(50% + 10px)}}
 /* Project column: same layout as the Pilotage plugin. */
 .hm-root{--hm-mono:var(--theme-font-mono,var(--font-mono,ui-monospace,monospace))}
 .hm-root .hm-frame{container:hm / inline-size}
@@ -288,6 +288,24 @@
 .hm-root .hm-q-source>small{display:block;font-weight:400;color:var(--hm-soft)}
 .hm-root .hm-q-skeleton{flex-direction:column;align-items:stretch}
 .hm-root .hm-skeleton-card.hm-q-skeleton .hm-sk{flex:none}
-/* Five tabs beside the project column. */
+/* Six tabs: between phone and wide panels their names leave no room for the pictograms. */
 @container hm (min-width:901px) and (max-width:1100px){.hm-root .hm-tabs button{padding-inline:8px}}
+@container hm (min-width:641px) and (max-width:1100px){.hm-root .hm-tabs button .hm-icon{display:none}}
 @container hm (max-width:640px){.hm-root .hm-q-estimates{grid-template-columns:repeat(2,minmax(0,1fr))}.hm-root .hm-q-window-head>:last-child{margin-left:0;flex-basis:100%}.hm-root .hm-q-summary,.hm-root .hm-q-detail{padding-inline:10px}.hm-root .hm-panel .hm-q-origins .hm-q-model{width:auto;margin-left:14px}.hm-root .hm-panel .hm-q-origins .hm-q-model td:first-child{padding-left:0}}
+/* Context: causes of a conversation's start size. */
+.hm-root .hm-ctx h3{margin:20px 0 8px;font-size:16px}
+.hm-root .hm-ctx h4{margin:12px 0 4px;font-size:14px}
+.hm-root .hm-ctx summary{min-height:44px;padding:10px 0;font-weight:600}
+.hm-root .hm-ctx-change{display:inline-flex;align-items:center;gap:5px}
+.hm-root .hm-ctx-rise{color:var(--hm-red);font-weight:600}
+.hm-root .hm-ctx-causes{list-style:none;margin:8px 0;padding:0}
+.hm-root .hm-ctx-causes li{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,2fr) 76px 64px minmax(0,2.4fr);align-items:center;gap:4px 12px;min-height:44px;border-bottom:1px solid var(--hm-line);font-variant-numeric:tabular-nums}
+.hm-root .hm-ctx-name{overflow-wrap:anywhere;font-weight:600}
+.hm-root .hm-ctx-bar .hm-meter{height:10px;margin:0}
+.hm-root .hm-ctx-causes strong,.hm-root .hm-ctx-share{text-align:right;white-space:nowrap}
+.hm-root .hm-ctx-share{color:var(--hm-soft)}
+.hm-root .hm-ctx-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.hm-root .hm-ctx-action{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:6px 12px;border:1px solid var(--hm-line);border-radius:6px;background:var(--hm-card);white-space:nowrap}
+.hm-root .hm-ctx-action.copied{color:var(--hm-green);border-color:var(--hm-green)}
+.hm-root .hm-ctx-causes .hm-ctx-total{font-weight:600;border-bottom:0}
+@container hm (max-width:900px){.hm-root .hm-ctx-causes li{grid-template-columns:minmax(0,1fr) auto 64px;padding:8px 0}.hm-root .hm-ctx-name{grid-column:1}.hm-root .hm-ctx-causes strong{grid-column:2;grid-row:1}.hm-root .hm-ctx-share{grid-column:3;grid-row:1}.hm-root .hm-ctx-bar{grid-column:1/-1;grid-row:2}.hm-root .hm-ctx-actions{grid-column:1/-1;justify-content:flex-start}.hm-root .hm-ctx-bar:empty,.hm-root .hm-ctx-actions:empty{display:none}.hm-root .hm-ctx .hm-table .hm-card-id{height:44px}.hm-root .hm-ctx-change{min-height:44px}}

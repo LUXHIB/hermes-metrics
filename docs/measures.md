@@ -52,3 +52,7 @@ A session belongs to the first match of:
 6. the folder's own name.
 
 A sub-agent without a folder takes the project of its parent.
+
+## Context
+
+Starting context is the first recorded call's input plus cache reads and writes. Compression continuations and sessions already underway when recording began are excluded. Cause sizes use Hermes' rough token estimator; unknown tool schemas and estimation differences remain unattributed. Compression counts come from session usage, independently of call recording. The last 24 hours are compared with the seven days before for cards and chats only: scheduled jobs, one-shots and sub-agents each have their own prompt, so their median moves with the mix. A compaction is one compression model call (a retried summary counts twice). The hourly alert is off by default; its growth percentage and minimum sample size are configurable. It creates a blocked question, never changes context configuration. Regression coverage: `tests/test_context.py` uses fictional sessions and a throwaway Kanban.

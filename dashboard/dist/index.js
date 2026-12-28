@@ -7,15 +7,15 @@
   const API = '/api/plugins/hermes-metrics/';
 // motion/mini 12.43.0, MIT — https://github.com/motiondivision/motion
 var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDescriptor;var re=Object.getOwnPropertyNames;var ie=Object.prototype.hasOwnProperty;var ne=(t,e)=>{for(var o in e)M(t,o,{get:e[o],enumerable:!0})},ae=(t,e,o,r)=>{if(e&&typeof e=="object"||typeof e=="function")for(let i of re(e))!ie.call(t,i)&&i!==o&&M(t,i,{get:()=>e[i],enumerable:!(r=oe(e,i))||r.enumerable});return t};var se=t=>ae(M({},"__esModule",{value:!0}),t);var le={};ne(le,{animate:()=>L});var h=()=>{};function B(t){let e;return()=>(e===void 0&&(e=t()),e)}var D=t=>t;var d=t=>t*1e3,g=t=>t/1e3;var P=t=>Array.isArray(t)&&typeof t[0]=="number";var z=(t,e,o=10)=>{let r="",i=Math.max(Math.round(e/o),2);for(let m=0;m<i;m++)r+=Math.round(t(m/(i-1))*1e4)/1e4+", ";return`linear(${r.substring(0,r.length-2)})`};var me=t=>t!==null;function j(t,{repeat:e,repeatType:o="loop"},r,i=1){let m=t.filter(me),c=i<0||e&&o!=="loop"&&e%2===1?0:m.length-1;return!c||r===void 0?m[c]:r}var V=class{constructor(){this.updateFinished()}get finished(){return this._finished}updateFinished(){this._finished=new Promise(e=>{this.resolve=e})}notifyFinished(){this.resolve()}then(e,o){return this.finished.then(e,o)}};function w(t){for(let e=1;e<t.length;e++)t[e]??(t[e]=t[e-1])}var S=t=>t.startsWith("--");function q(t,e,o){S(e)?t.style.setProperty(e,o):t.style[e]=o}var H={};function A(t,e){let o=B(t);return()=>H[e]??o()}var $=A(()=>window.ScrollTimeline!==void 0,"scrollTimeline");var E=A(()=>{try{document.createElement("div").animate({opacity:0},{easing:"linear(0, 1)"})}catch{return!1}return!0},"linearEasing");var x=([t,e,o,r])=>`cubic-bezier(${t}, ${e}, ${o}, ${r})`;var C={linear:"linear",ease:"ease",easeIn:"ease-in",easeOut:"ease-out",easeInOut:"ease-in-out",circIn:x([0,.65,.55,1]),circOut:x([.55,0,1,.45]),backIn:x([.31,.01,.66,-.59]),backOut:x([.33,1.53,.69,.99])};function F(t,e){if(t)return typeof t=="function"?E()?z(t,e):"ease-out":P(t)?x(t):Array.isArray(t)?t.map(o=>F(o,e)||C.easeOut):C[t]}function _(t,e,o,{delay:r=0,duration:i=300,repeat:m=0,repeatType:u="loop",ease:c="easeOut",times:s}={},n=void 0){let a={[e]:o};s&&(a.offset=s);let l=F(c,i);Array.isArray(l)&&(a.easing=l);let p={delay:r,duration:i,easing:Array.isArray(l)?"linear":l,fill:"both",iterations:m+1,direction:u==="reverse"?"alternate":"normal"};return n&&(p.pseudoElement=n),t.animate(a,p)}function U(t){return typeof t=="function"&&"applyToOptions"in t}function Z({type:t,...e}){return U(t)&&E()?t.applyToOptions(e):(e.duration??(e.duration=300),e.ease??(e.ease="easeOut"),e)}var y=class extends V{constructor(e){if(super(),this.finishedTime=null,this.isStopped=!1,this.manualStartTime=null,!e)return;let{element:o,name:r,keyframes:i,pseudoElement:m,allowFlatten:u=!1,finalKeyframe:c,onComplete:s}=e;this.isPseudoElement=!!m,this.allowFlatten=u,this.options=e,h(typeof e.type!="string",`Mini animate() doesn't support "type" as a string.`,"mini-spring");let n=Z(e);this.animation=_(o,r,i,n,m),n.autoplay===!1&&this.animation.pause(),this.animation.onfinish=()=>{if(this.finishedTime=this.time,!m){let a=j(i,this.options,c,this.speed);this.updateMotionValue&&this.updateMotionValue(a),q(o,r,a),this.animation.cancel()}s?.(),this.notifyFinished()}}play(){this.isStopped||(this.manualStartTime=null,this.animation.play(),this.state==="finished"&&this.updateFinished())}pause(){this.animation.pause()}complete(){this.animation.finish?.()}cancel(){try{this.animation.cancel()}catch{}}stop(){if(this.isStopped)return;this.isStopped=!0;let{state:e}=this;e==="idle"||e==="finished"||(this.updateMotionValue?this.updateMotionValue():this.commitStyles(),this.isPseudoElement||this.cancel())}commitStyles(){let e=this.options?.element;!this.isPseudoElement&&e?.isConnected&&this.animation.commitStyles?.()}get duration(){let e=this.animation.effect?.getComputedTiming?.().duration||0;return g(Number(e))}get iterationDuration(){let{delay:e=0}=this.options||{};return this.duration+g(e)}get time(){return g(Number(this.animation.currentTime)||0)}set time(e){let o=this.finishedTime!==null;this.manualStartTime=null,this.finishedTime=null,this.animation.currentTime=d(e),o&&this.animation.pause()}get speed(){return this.animation.playbackRate}set speed(e){e<0&&(this.finishedTime=null),this.animation.playbackRate=e}get state(){return this.finishedTime!==null?"finished":this.animation.playState}get startTime(){return this.manualStartTime??Number(this.animation.startTime)}set startTime(e){this.manualStartTime=this.animation.startTime=e}attachTimeline({timeline:e,rangeStart:o,rangeEnd:r,observe:i}){return this.allowFlatten&&this.animation.effect?.updateTiming({easing:"linear"}),this.animation.onfinish=null,e&&$()?(this.animation.timeline=e,o&&(this.animation.rangeStart=o),r&&(this.animation.rangeEnd=r),D):i(this)}};var b=class{constructor(e){this.stop=()=>this.runAll("stop"),this.animations=e.filter(Boolean)}get finished(){return Promise.all(this.animations.map(e=>e.finished))}getAll(e){return this.animations[0][e]}setAll(e,o){for(let r=0;r<this.animations.length;r++)this.animations[r][e]=o}attachTimeline(e){let o=this.animations.map(r=>r.attachTimeline(e));return()=>{o.forEach((r,i)=>{r&&r(),this.animations[i].stop()})}}get time(){return this.getAll("time")}set time(e){this.setAll("time",e)}get speed(){return this.getAll("speed")}set speed(e){this.setAll("speed",e)}get state(){return this.getAll("state")}get startTime(){return this.getAll("startTime")}get duration(){return J(this.animations,"duration")}get iterationDuration(){return J(this.animations,"iterationDuration")}runAll(e){this.animations.forEach(o=>o[e]())}play(){this.runAll("play")}pause(){this.runAll("pause")}cancel(){this.runAll("cancel")}complete(){this.runAll("complete")}};function J(t,e){let o=0;for(let r=0;r<t.length;r++){let i=t[r][e];i!==null&&i>o&&(o=i)}return o}var T=class extends b{then(e,o){return this.finished.finally(e).then(()=>{})}};var X=new WeakMap,I=(t,e="")=>`${t}:${e}`;function R(t){let e=X.get(t);return e||(e=new Map,X.set(t,e)),e}function Y(t,e){if(t?.inherit&&e){let{inherit:o,...r}=t;return{...e,...r}}return t}function k(t,e){let o=t?.[e]??t?.default??t;return o!==t?Y(o,t):o}var Q=["borderTopLeftRadius","borderTopRightRadius","borderBottomRightRadius","borderBottomLeftRadius"];var ee=new Set(["borderWidth","borderTopWidth","borderRightWidth","borderBottomWidth","borderLeftWidth","borderRadius",...Q,"width","maxWidth","height","maxHeight","top","right","bottom","left","inset","insetBlock","insetBlockStart","insetBlockEnd","insetInline","insetInlineStart","insetInlineEnd","padding","paddingTop","paddingRight","paddingBottom","paddingLeft","paddingBlock","paddingBlockStart","paddingBlockEnd","paddingInline","paddingInlineStart","paddingInlineEnd","margin","marginTop","marginRight","marginBottom","marginLeft","marginBlock","marginBlockStart","marginBlockEnd","marginInline","marginInlineStart","marginInlineEnd","fontSize","backgroundPositionX","backgroundPositionY"]);function O(t,e){for(let o=0;o<t.length;o++)typeof t[o]=="number"&&ee.has(e)&&(t[o]=t[o]+"px")}function N(t,e,o){if(t==null)return[];if(t instanceof EventTarget)return[t];if(typeof t=="string"){let r=document;e&&(r=e.current);let i=o?.[t]??r.querySelectorAll(t);return i?Array.from(i):[]}return Array.from(t).filter(r=>r!=null)}function v(t,e){let o=window.getComputedStyle(t);return S(e)?o.getPropertyValue(e):o[e]}function te(t,e,o,r){if(t==null)return[];let i=N(t,r),m=i.length;h(!!m,"No valid elements provided.","no-valid-elements");let u=[];for(let s=0;s<m;s++){let n=i[s],a={...o};typeof a.delay=="function"&&(a.delay=a.delay(s,m));for(let l in e){let p=e[l];Array.isArray(p)||(p=[p]);let f={...k(a,l)};f.duration&&(f.duration=d(f.duration)),f.delay&&(f.delay=d(f.delay));let W=R(n),G=I(l,f.pseudoElement||""),K=W.get(G);K&&K.stop(),u.push({map:W,key:G,unresolvedKeyframes:p,options:{...f,element:n,name:l,allowFlatten:!a.type&&!a.ease}})}}for(let s=0;s<u.length;s++){let{unresolvedKeyframes:n,options:a}=u[s],{element:l,name:p,pseudoElement:f}=a;!f&&n[0]===null&&(n[0]=v(l,p)),w(n),O(n,p),!f&&n.length<2&&n.unshift(v(l,p)),a.keyframes=n}let c=[];for(let s=0;s<u.length;s++){let{map:n,key:a,options:l}=u[s],p=new y(l);n.set(a,p),p.finished.finally(()=>n.delete(a)),c.push(p)}return c}var pe=t=>{function e(o,r,i){return new T(te(o,r,i,t))}return e},L=pe();return se(le);})();
-  const VERSION = '0.15.0';
+  const VERSION = '0.16.0';
   // A task with no recorded end stopped after its active time; only a task still running reaches the window end.
   const unitEnd=(u,b)=>u.ended_at!=null?u.ended_at:(u.running?b:u.started_at+(u.active_s||0));
   const desktop = false;
   const host = null;
   const pluginContext = null;
   const hasSession = desktop && typeof host?.openSession === 'function';
-  const tabs = [['costs','Costs'],['quotas','Quotas'],['models','Models'],['leads','Savings'],['tasks','Tasks']];
-  const icons={quotas:'M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0',costs:'M12 2v20M17 5H9a4 4 0 0 0 0 8h6a4 4 0 0 1 0 8H6',models:'M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7',leads:'M12 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11M9 21h6',tasks:'M9 6h12M9 12h12M9 18h12M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2','cache-writes':'M4 5h16v14H4zM7 9h10M7 13h7','cache-reuse':'M20 7a8 8 0 0 0-14-2L3 8m0-5v5h5M4 17a8 8 0 0 0 14 2l3-3m0 5v-5h-5','cost-per-million':'M3 18l6-6 4 3 8-9M16 6h5v5','dominant-project':'M3 6h7l2 2h9v10H3z',subagents:'M12 4v5M5 20v-5h14v5M5 15v-3h14v3'};
+  const tabs = [['costs','Costs'],['quotas','Quotas'],['context','Context'],['models','Models'],['leads','Savings'],['tasks','Tasks']];
+  const icons={context:'M12 3 3 8l9 5 9-5-9-5zM3 12l9 5 9-5M3 16l9 5 9-5',quotas:'M12 14l4-4M3.3 19a10 10 0 1 1 17.4 0',costs:'M12 2v20M17 5H9a4 4 0 0 0 0 8h6a4 4 0 0 1 0 8H6',models:'M4 20V10h4v10M10 20V4h4v16M16 20v-7h4v7',leads:'M12 3a6 6 0 0 0-3 11v3h6v-3a6 6 0 0 0-3-11M9 21h6',tasks:'M9 6h12M9 12h12M9 18h12M3 6l1 1 2-2M3 12l1 1 2-2M3 18l1 1 2-2','cache-writes':'M4 5h16v14H4zM7 9h10M7 13h7','cache-reuse':'M20 7a8 8 0 0 0-14-2L3 8m0-5v5h5M4 17a8 8 0 0 0 14 2l3-3m0 5v-5h-5','cost-per-million':'M3 18l6-6 4 3 8-9M16 6h5v5','dominant-project':'M3 6h7l2 2h9v10H3z',subagents:'M12 4v5M5 20v-5h14v5M5 15v-3h14v3'};
   icons['simple-on-expensive-model']='M4 20h16M6 17l4-5 4 3 4-9M15 6h3v3';
   Object.assign(icons,{copy:'M10 8h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2V10a2 2 0 0 1 2-2zM4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2',check:'M20 6 9 17l-5-5',done:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM9 12l2 2 4-4',running:'M21 12a9 9 0 1 1-6.219-8.56',ready:'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0zM10 8l6 4-6 4z',blocked:'M7.9 20A9 9 0 1 0 4 16.1L2 22zM9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3M12 17h.01'});
   const Icon=({name})=>h('svg',{className:'hm-icon',viewBox:'0 0 24 24',width:18,height:18,fill:'none',stroke:'currentColor',strokeWidth:2,strokeLinecap:'round',strokeLinejoin:'round','aria-hidden':true},h('path',{d:icons[name]||icons.leads}));
@@ -86,12 +86,11 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
       document.body.appendChild(area); area.select(); return document.execCommand('copy');
     } catch (_) { return false; } finally { area?.remove(); }
   }
-  function CopyButton({value,buttonRef}) {
+  function CopyButton({value,buttonRef,text,tip='Copy card ID '+value,label=tip,className='hm-card-id'}) {
     const [state,setState]=useState(''), timer=useRef(null);
     useEffect(()=>()=>clearTimeout(timer.current),[]);
     async function run(e) { e.preventDefault(); e.stopPropagation(); const ok=await copyText(value); setState(ok?'Copied':'Failed'); clearTimeout(timer.current); timer.current=setTimeout(()=>setState(''),2000); }
-    const label='Copy card ID '+value;
-    return h('button',{ref:buttonRef,type:'button',className:'hm-card-id'+(state==='Copied'?' copied':''),title:label,'data-tip':label,'aria-label':label,onClick:run},h(Icon,{name:state==='Copied'?'check':'copy'}),h('span',{'aria-live':'polite'},state||String(value).replace(/^t_/,'').slice(0,6)));
+    return h('button',{ref:buttonRef,type:'button',className:className+(state==='Copied'?' copied':''),title:tip,'data-tip':tip,'aria-label':label,onClick:run},h(Icon,{name:state==='Copied'?'check':'copy'}),h('span',{'aria-live':'polite'},state||text||String(value).replace(/^t_/,'').slice(0,6)));
   }
   const cardId=(u,buttonRef)=>u.card_id?h(CopyButton,{value:u.card_id,buttonRef}):null;
   // Puts a fixed tooltip beside the point, inside the visible part of the panel.
@@ -180,7 +179,7 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
     const [expanded,setExpanded]=useState(false),[local,setLocal]=useState(null);
     if(!rows.length)return h(Empty,null,'No results for this selection.');
     const cols=head.map(x=>typeof x==='string'?{label:x,key:x,type:'text'}:x);
-    const defaultCol=Math.max(0,cols.findIndex(x=>x.key==='cost'||x.label==='Cost'||x.label==='API-equivalent cost'||x.label==='Total'));
+    const defaultCol=Math.max(0,cols.findIndex(x=>x.main||x.key==='cost'||x.label==='Cost'||x.label==='API-equivalent cost'||x.label==='Total'));
     const chosen=onSort?{col:Math.max(0,cols.findIndex(x=>x.key===sortKey)),dir:sortDir||'desc'}:(local||{col:defaultCol,dir:'desc'});
     const choose=(col,reverse=false)=>{const next={col,dir:chosen.col===col&&reverse?(chosen.dir==='asc'?'desc':'asc'):(cols[col].type==='num'?'desc':'asc')};if(onSort)onSort(cols[col].key,next.dir);else setLocal(next);};
     const list=sortRows(rows,chosen);
@@ -445,6 +444,68 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
         :h(SDK.React.Fragment,null,h('p',{className:'hm-muted hm-q-key'},'In each bar: filled is used, the line is the forecast at renewal, hatching is the reserve.'),h('div',{className:'hm-q-list'},...subs.map(card))),
       h('details',{className:'hm-q-all'},h('summary',null,'All providers: what used tokens in the last '+period),breakdown(null)));
   }
+  // Context: what a new conversation reads before its first answer (GET context).
+  const contextTypes={card:'Card',chat:'Chat',subagent:'Sub-agent',scheduled:'Scheduled job',oneshot:'One-shot'};
+  const causeName=c=>({skill:'Skill: '+c.label,catalog:'Skill catalog',memory:'Memory and user profile',file:'File: '+c.label,instructions:'Hermes instructions',tools:'Hermes and plugin tools',mcp:'MCP server: '+c.label,message:'First request',injected:'Added to the first request'})[c.kind]||c.label;
+  const signed=v=>v==null?'not measured':(v<0?'−':'')+compact(Math.abs(v));
+  const cachedText=v=>pct(v==null?null:v*100);
+  function contextAnswer(agents) {
+    const known=agents.filter(a=>a.average!=null);
+    if(!known.length)return '';
+    const low=compact(Math.min(...known.map(a=>a.average))), high=compact(Math.max(...known.map(a=>a.average)));
+    return 'Before the first answer, a new conversation '+(known.length===1?'of '+known[0].profile+' ':'')+'reads '+(low===high?'about '+low+' tokens.':'from '+low+' to '+high+' tokens, depending on the profile.');
+  }
+  function ContextChange({change:c}) {
+    const text=c&&delta(c.current,c.previous);
+    if(!text)return 'not measured';
+    const tip=(contextTypes[c.type]||c.type)+' conversations, median start: '+compact(c.current)+' tokens in the last 24 h ('+plural(c.sessions,'conversation','conversations')+'), '+compact(c.previous)+' in the 7 days before ('+number(c.previous_sessions,0)+').'+(c.cause?' Biggest increase: '+causeName(c.cause)+' (≈ +'+compact(c.cause.tokens)+' tokens).':'');
+    return h('span',{className:'hm-ctx-change'+(c.rise?' hm-ctx-rise':''),tabIndex:0,'data-tip':tip,'aria-label':(c.rise?'Rise: ':'')+text+'. '+tip},c.rise&&h(Icon,{name:'alert'}),text);
+  }
+  function contextAction(cause,profile) {
+    if(!desktop||typeof host?.navigate!=='function')return null;
+    const agent='&agentProfile='+encodeURIComponent(profile);
+    const to={skill:['Open skills','skills'],catalog:['Open skills','skills'],mcp:['Open server','connectors&server='+encodeURIComponent(cause.label)],tools:['Open toolsets','toolsets']}[cause.kind];
+    return to&&h('button',{type:'button',className:'hm-ctx-action',onClick:()=>host.navigate('/capabilities?tab='+to[1]+agent)},to[0]);
+  }
+  function Causes({type,profile}) {
+    const causes=[...(type.causes||[])].sort((a,b)=>b.tokens-a.tokens), max=Math.max(0,...causes.map(c=>c.tokens));
+    const row=(key,name,tokens,text,bar,actions,className)=>h('li',{key,className},h('span',{className:'hm-ctx-name'},name),h('span',{className:'hm-ctx-bar'},bar),h('strong',null,text),h('span',{className:'hm-ctx-share'},type.average&&tokens!=null?(tokens<0?'−':'')+pct(100*Math.abs(tokens)/type.average):'not measured'),h('span',{className:'hm-ctx-actions'},actions));
+    return h('ul',{className:'hm-ctx-causes','aria-label':'What fills the start of a conversation'},
+      ...causes.map(c=>row(c.key,causeName(c),c.tokens,'≈ '+compact(c.tokens),meter(c.tokens,max),[contextAction(c,profile),c.path&&h(CopyButton,{key:'copy',value:c.path,text:'Copy path',tip:c.path,label:'Copy path '+c.path,className:'hm-ctx-action'})])),
+      type.average!=null&&row('rest','Not attributed',type.unattributed,signed(type.unattributed),null,null,'hm-ctx-rest'),
+      row('total','Total measured',type.average,compact(type.average),null,null,'hm-ctx-total'));
+  }
+  function thresholdText(profile,t) {
+    if(t?.enabled===false)return 'Automatic compaction is off for '+profile+'.';
+    const at=[t?.percent!=null&&number(t.percent,0)+'% of the model window',t?.tokens!=null&&compact(t.tokens)+' tokens'].filter(Boolean);
+    return at.length?profile+' compacts a conversation at '+at.join(' or ')+(at.length>1?', whichever comes first.':'.'):'The compaction threshold of '+profile+' is not measured.';
+  }
+  function ContextView({data,address,navigate}) {
+    const agents=data.agents||[];
+    if(data.since==null||!agents.length)return h(Empty,null,'No conversation start recorded in this period.');
+    const agent=agents.find(a=>a.profile===address.sub)||agents[0], types=agent.types||[], type=types.find(t=>t.type===address.view)||types[0];
+    const cards=(data.compactions?.cards||[]).filter(c=>c.profile===agent.profile), talks=(data.compactions?.conversations||[]).filter(c=>c.profile===agent.profile);
+    const count=v=>num(v,number(v,0)), tokens=v=>num(v,compact(v)), cached=v=>num(v,cachedText(v)), main={main:true};
+    return h('div',{className:'hm-ctx'},
+      h('p',{className:'hm-muted'},'All projects: the project filter does not apply here.'),
+      data.since>data.period?.start&&h('p',{className:'hm-muted'},'Starts are measured since '+date(data.since)+'.'),
+      h(Table,{head:[col('Profile','profile'),col('Start size','start','num',main),col('Last 24 h vs previous 7 days','change','num'),col('Re-read from cache','cached','num'),col('Conversations','sessions','num'),col('Compactions','compactions','num')],rows:agents.map(a=>[val(h('button',{type:'button','aria-pressed':a===agent,onClick:()=>navigate({sub:a.profile,view:null})},a.profile),a.profile),tokens(a.average),val(h(ContextChange,{change:a.change}),a.change?.percent),cached(a.cached_share),count(a.sessions),count(a.compactions)])}),
+      h('section',{className:'hm-section'},h('h3',null,'What fills a new conversation of '+agent.profile),
+        types.length>1&&h('div',{className:'hm-subviews',role:'group','aria-label':'Type of conversation'},...types.map(t=>h('button',{key:t.type,type:'button','aria-pressed':t===type,onClick:()=>navigate({sub:agent.profile,view:t.type})},contextTypes[t.type]||t.type))),
+        type?h(SDK.React.Fragment,null,
+          h('p',{className:'hm-muted'},(contextTypes[type.type]||type.type)+': '+plural(type.sessions,'conversation','conversations')+', '+(type.average==null?'start size not measured.':compact(type.average)+' tokens at the start on average.')),
+          h(Causes,{type,profile:agent.profile}),
+          h('p',{className:'hm-muted'},'Estimates count about 4 characters per token. Models that cut text into more tokens (Claude) show a larger not-attributed part, which also holds what the provider adds.'),
+          h('details',null,h('summary',null,'By day'),h(Table,{key:agent.profile+type.type,head:[col('Day','day','text',main),col('Conversations','sessions','num'),col('Start size','start','num'),col('Re-read from cache','cached','num')],rows:(type.days||[]).map(d=>[val(date(localTime(d.day,12),{day:'numeric',month:'short'}),d.day),count(d.sessions),tokens(d.average),cached(d.cached_share)])}))):h('p',{className:'hm-muted'},'No conversation start recorded in this period.')),
+      h('section',{className:'hm-section'},h('h3',null,'Compactions'),h('p',null,thresholdText(agent.profile,agent.threshold)),
+        !cards.length&&!talks.length&&h(Empty,null,'No compaction recorded for '+agent.profile+' in this period.'),
+        (cards.length>0||talks.length>0)&&h('details',{key:agent.profile},h('summary',null,'Which cards and conversations'),
+        cards.length>0&&h(SDK.React.Fragment,null,h('h4',null,'By card'),h(Table,{key:agent.profile+'cards',head:[col('Card','card'),col('Card ID','id'),col('Compactions','count','num',main),col('Conversations','sessions','num')],rows:cards.map(c=>[val(taskLabel(c.title),c.title),val(h(CopyButton,{value:c.card_id}),c.card_id),count(c.count),count(c.sessions)])})),
+        talks.length>0&&h(SDK.React.Fragment,null,h('h4',null,'By conversation'),h(Table,{key:agent.profile+'talks',head:[col('Conversation','title'),col('Type','type'),col('Compactions','count','num',main),...(hasSession?[col('Open session','sessionOpen','text',{sortable:false})]:[])],rows:talks.map(c=>[val(taskLabel(c.title),c.title),val(contextTypes[c.type]||c.type),count(c.count),...(hasSession?[sessionButton(c)]:[])])})))));
+  }
+  function contextHow(alert) {
+    return 'Start size is the tokens of the first model call of each new conversation, as recorded by Usage since installation. Causes are estimated from the prompt and tool list Hermes stored. The change compares the median of the last 24 h with the median of the 7 days before, from '+plural(alert?.min_sessions??5,'conversation','conversations')+', for cards and chats only: each scheduled job, one-shot and sub-agent has its own prompt.'+(alert?.enabled?' A rise of '+number(alert.percent,0)+'% or more creates one Kanban card.':'');
+  }
   const title=()=>h('h1',null,'Usage',h('span',{className:'hm-version','data-hm-version':VERSION},'v'+VERSION));
   function RackSkeleton(){const ref=useRef(null);useEffect(()=>{const runs=[...ref.current.querySelectorAll('.hm-glint')].map((n,i)=>animate(n,{transform:['translateX(-110%)','translateX(260%)']},{duration:2.4,delay:i*.12,repeat:Infinity,ease:'linear'}));return()=>runs.forEach(a=>a?.cancel());},[]);return h('div',{ref,className:'hm-rack-skeleton','aria-hidden':true},...[80,55,72,48].map((w,i)=>h('i',{key:i,className:'hm-sk',style:{width:w+'%',height:12}},h('b',{className:'hm-glint'}))));}
   function Rack({data,pending,selected,navigate,mobile}) {
@@ -479,6 +540,7 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
     const [summary,setSummary] = useState(null);
     const [insights,setInsights] = useState(null);
     const [quota,setQuota] = useState(null);
+    const [context,setContext] = useState(null);
     const [errors,setErrors] = useState({});
     const [outdated,setOutdated] = useState(false);
     const [busy,setBusy] = useState(true);
@@ -517,9 +579,9 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
       window.addEventListener('hashchange',update);
       return () => { window.removeEventListener('popstate',update); window.removeEventListener('hashchange',update); };
     },[]);
-    const blank={summary:d=>d.overview?.tasks==null,insights:d=>!d.facts?.rows?.length};
+    const blank={summary:d=>d.overview?.tasks==null,insights:d=>!d.facts?.rows?.length,context:d=>!d.agents?.length};
     useEffect(() => {
-      let live = true, remaining = 3;
+      let live = true, remaining = 4;
       const timers = [];
       setBusy(true);
       setErrors({});
@@ -536,12 +598,13 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
         } catch (e) {
           if (!live) return;
           const message = String(e?.message || 'Could not read the data.');
-          if (isMissing(e)) return stop();
+          // Only the newest route may be missing: its tab says so, the rest of the page works.
+          if (isMissing(e)) return name==='context' ? setter({restart:true}) : stop();
           setter(null);
           setErrors(old => ({...old,[name]:message}));
         } finally { if (live && initial && --remaining===0) setBusy(false); }
       };
-      load('summary',setSummary); load('insights',setInsights); load('quota',setQuota);
+      load('summary',setSummary); load('insights',setInsights); load('quota',setQuota); load('context',setContext);
       return () => { live = false; timers.forEach(clearTimeout); };
     },[address.days,retry]);
     function navigate(next,back=zoomHistory,forward=zoomForward) {
@@ -562,12 +625,13 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
         setZoomHistory(back); setZoomForward(forward); navigate({range:zoomForward.at(-1),day:null},back,forward);
       }
     }
-    setZone(summary?.timezone || insights?.timezone);
+    setZone(summary?.timezone || insights?.timezone || context?.timezone);
     const counted=summary?.profiles||insights?.profiles;
-    const sources={summary,insights,quota};
+    const sources={summary,insights,quota,context};
     const pending=name=>!errors[name]&&(!sources[name]||(sources[name].warming&&blank[name](sources[name])));
-    const failures=[...new Set([summary,insights].map(d=>d?.failure).filter(Boolean))];
-    const notes=[...new Set([summary,insights].flatMap(d=>d?.errors||[]))].filter(e=>!failures.includes(e));
+    const shownSources=address.tab==='context'?[summary,insights,context]:[summary,insights];
+    const failures=[...new Set(shownSources.map(d=>d?.failure).filter(Boolean))];
+    const notes=[...new Set(shownSources.flatMap(d=>d?.errors||[]))].filter(e=>!failures.includes(e));
     const units = useMemo(() => unpack(summary?.task_columns,summary?.tasks),[summary]);
     const period = summary?.period || insights?.period || {start:0,end:1};
     const range = address.range ? [Math.max(period.start,address.range[0]),Math.min(period.end,address.range[1])] : [period.start,period.end];
@@ -598,12 +662,15 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
     // Task filters are only shown in Tasks: leaving a view drops them, otherwise they would filter silently.
     const changeTab=tab=>navigate({tab,sub:null,view:null,model:null,level:null,type:null,q:''});
     const taskFilter = f => navigate({tab:'tasks',view:'list',model:f.model||null,project:f.project||null,level:f.level||null,type:f.kind||null,q:'',sort:'cost',dir:'desc'});
-    const question={costs:'Where does the money go?',quotas:'What is using up my quotas?',models:'Which model does which kind of task?',leads:'What should change first?',tasks:'What did each task cost?'};
+    const question={costs:'Where does the money go?',quotas:'What is using up my quotas?',context:'What does a new conversation cost?',models:'Which model does which kind of task?',leads:'What should change first?',tasks:'What did each task cost?'};
     const controls = options.length ? h('div',{className:'hm-subviews',role:'group','aria-label':'Choose a view'},...options.map(([id,label])=>h('button',{key:id,type:'button','aria-pressed':view===id,onClick:()=>navigate({view:id})},label))) : null;
     const leads=insights?.leads||[], savings=leads.filter(p=>Number.isFinite(p.gain_usd)&&p.gain_usd>0), observations=leads.filter(p=>!Number.isFinite(p.gain_usd)||p.gain_usd<=0);
     let answer='', content=null;
     if (address.tab==='quotas') {
       if(quota){answer=quota.configured&&quota.subscriptions?.length?quotaAnswer(quota.subscriptions):'';content=h(Quotas,{quota,summary:pending('summary')?null:summary,summaryError:errors.summary,days:address.days,open:address.sub,navigate,onSaved:setQuota});}
+    } else if (address.tab==='context') {
+      if(context?.restart) content=h(Alert,null,'Restart Hermes to finish updating this view.');
+      else if(context){answer=contextAnswer(context.agents||[]);content=h(ContextView,{data:context,address,navigate});}
     } else if (address.tab==='models') {
       answer=plural(scope.length,'task','tasks')+' in this selection.';
       const groups=new Map();
@@ -654,7 +721,7 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
       const label=date(localTime(address.day,12),{month:'short',day:'numeric'}), age=Math.ceil((Date.parse(dayKey(period.end-1)+'T00:00:00Z')-Date.parse(address.day+'T00:00:00Z'))/86400000)+1, next=[7,30,90].find(n=>n>address.days&&n>=age);
       answer=''; content=h('div',{className:'hm-outside'},h('p',null,label+' is outside the last '+(address.days===1?'24 hours':address.days+' days')+'.'),next?h('button',{type:'button',onClick:()=>navigate({days:next,day:address.day})},'Show the last '+next+' days'):h('p',null,(address.tab==='tasks'?'Tasks':'Models')+' are listed for the last 90 days only.'));
     }
-    const needs=({costs:['insights'],quotas:['quota'],models:['summary'],leads:['insights'],tasks:view==='subagents'?['insights','summary']:['summary']})[address.tab];
+    const needs=({costs:['insights'],quotas:['quota'],context:['context'],models:['summary'],leads:['insights'],tasks:view==='subagents'?['insights','summary']:['summary']})[address.tab];
     const waiting=needs.filter(pending);
     const panelRef=useRef(null), arrived=useRef(null);
     const viewKey=address.tab+':'+view;
@@ -675,7 +742,7 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
     }
     const stale=!waiting.length&&needs.some(name=>sources[name]?.period?.days!=null&&sources[name].period.days!==address.days);
     const refreshing=busy&&!waiting.length;
-    const shortQuotas=(quota?.subscriptions||[]).filter(quotaShort).length, badges={quotas:shortQuotas,leads:savings.length};
+    const shortQuotas=(quota?.subscriptions||[]).filter(quotaShort).length, badges={quotas:shortQuotas,context:(context?.agents||[]).filter(a=>a.change?.rise).length,leads:savings.length};
     const panelControls=address.tab!=='costs'||waiting.length||errors[needs[0]]?controls:null;
     function tabKey(e,index) {
       let next;if(e.key==='ArrowRight')next=(index+1)%tabs.length;else if(e.key==='ArrowLeft')next=(index+tabs.length-1)%tabs.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=tabs.length-1;else return;
@@ -690,11 +757,12 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
         h('button',{type:'button',className:'hm-refresh'+(busy?' hm-refreshing':''),onClick:()=>setRetry(n=>n+1)},h(Icon,{name:'refresh'}),'Refresh'),h('span',{className:'hm-updated'},pending('summary')?'Calculating…':summary?.generated_at?'Updated at '+date(summary.generated_at,{hour:'2-digit',minute:'2-digit'}):''))),
         h('nav',{className:'hm-tabs',role:'tablist','aria-label':'Views'},...tabs.map(([id,label],i)=>h('button',{key:id,type:'button',role:'tab',id:'hm-tab-'+id,'aria-label':label+(badges[id]?' '+badges[id]:''),'aria-selected':address.tab===id,'aria-controls':'hm-panel',tabIndex:address.tab===id?0:-1,onKeyDown:e=>tabKey(e,i),onClick:()=>changeTab(id)},h(Icon,{name:id}),label,badges[id]>0?h('span',{className:'hm-badge'},badges[id]):null))),
         errors.summary&&h(Alert,{retry:()=>setRetry(n=>n+1)},'Could not load the task data: '+errors.summary+' '),failures.length>0&&h(Alert,null,failures.join(' · ')),notes.length>0&&h('p',{role:'note',className:'hm-muted'},notes.join(' · ')),
-        address.tab!=='quotas'&&(address.range||address.day)&&h('div',{className:'hm-zoom'},h('button',{type:'button',onClick:()=>navigate({range:null,day:null})},'Range: '+(address.day?date(localTime(address.day),{month:'short',day:'numeric',year:'numeric'}):date(range[0])+' – '+date(range[1]))+' ×'),address.range&&h('button',{type:'button',disabled:!zoomHistory.length,onClick:()=>moveZoom(true)},'← Back'),address.range&&h('button',{type:'button',disabled:!zoomForward.length,onClick:()=>moveZoom(false)},'Forward →')),
+        !['quotas','context'].includes(address.tab)&&(address.range||address.day)&&h('div',{className:'hm-zoom'},h('button',{type:'button',onClick:()=>navigate({range:null,day:null})},'Range: '+(address.day?date(localTime(address.day),{month:'short',day:'numeric',year:'numeric'}):date(range[0])+' – '+date(range[1]))+' ×'),address.range&&h('button',{type:'button',disabled:!zoomHistory.length,onClick:()=>moveZoom(true)},'← Back'),address.range&&h('button',{type:'button',disabled:!zoomForward.length,onClick:()=>moveZoom(false)},'Forward →')),
         h('section',{id:'hm-panel',role:'tabpanel','aria-labelledby':'hm-tab-'+address.tab,className:'hm-panel',ref:panelRef},refreshing&&h(BusyBar),refreshing&&h('span',{role:'status',className:'hm-sr'},'Loading figures...'),h('div',{className:stale?'hm-stale':undefined},h('h2',null,question[address.tab]),answer&&h('p',{className:'hm-answer'},answer),panelControls,
           errors.quota&&address.tab==='quotas'&&h(Alert,{retry:()=>setRetry(n=>n+1)},'Could not load the quotas: '+errors.quota),
+          errors.context&&address.tab==='context'&&h(Alert,{retry:()=>setRetry(n=>n+1)},'Could not load the context data: '+errors.context),
           errors.insights&&needs.includes('insights')&&h(Alert,{retry:errors.summary?null:()=>setRetry(n=>n+1)},'Could not load the cost data: '+errors.insights),content),
-          h('details',{className:'hm-how'},h('summary',null,'How it is calculated'),h('p',null,({quotas:'The forecast is the highest of the four estimates; what is left to spare is 100% minus the reserve minus the forecast. A reading older than 15 minutes is not used. Percentages of different windows or subscriptions are never added.',costs:'Costs are what the same tokens would cost at API rates; subscriptions are not billed per token. Tokens include input, output, cache reads and cache writes.',models:'Levels come from tool calls, active time and model calls. Costs are API-rate equivalents; subscriptions are not billed per token.',leads:'Savings are estimates at API rates from the usage recorded in this period. Each button opens the matching tasks.',tasks:'A task is a Kanban card, a sub-agent run or one chat request started in the selected period. Levels come from tool calls, active time and model calls.'})[address.tab]),counted&&h('p',null,'Counted profiles: '+counted.join(', ')+'. Add others in the plugin setting ',h('code',null,'profiles'),'.'))))))),h(RequestSlot,{key:'request'})];
+          h('details',{className:'hm-how'},h('summary',null,'How it is calculated'),h('p',null,({context:contextHow(context?.alert),quotas:'The forecast is the highest of the four estimates; what is left to spare is 100% minus the reserve minus the forecast. A reading older than 15 minutes is not used. Percentages of different windows or subscriptions are never added.',costs:'Costs are what the same tokens would cost at API rates; subscriptions are not billed per token. Tokens include input, output, cache reads and cache writes.',models:'Levels come from tool calls, active time and model calls. Costs are API-rate equivalents; subscriptions are not billed per token.',leads:'Savings are estimates at API rates from the usage recorded in this period. Each button opens the matching tasks.',tasks:'A task is a Kanban card, a sub-agent run or one chat request started in the selected period. Levels come from tool calls, active time and model calls.'})[address.tab]),counted&&h('p',null,'Counted profiles: '+counted.join(', ')+'. Add others in the plugin setting ',h('code',null,'profiles'),'.'))))))),h(RequestSlot,{key:'request'})];
   }
   window.__HERMES_PLUGINS__.register('hermes-metrics',Page);
 })();
