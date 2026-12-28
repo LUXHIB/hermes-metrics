@@ -214,6 +214,146 @@ def test_state_only_root_chat_turns_subagents_and_cron(tmp_path):
     assert result['levels_total'] == {'simple': 2, 'medium': 1, 'hard': 0}
 
 
+def test_compaction_copies_do_not_create_tasks_or_change_cost(tmp_path):
+    now = time.time()
+    state = make_state(tmp_path / 'state.db')
+    run_sql(state, 'ALTER TABLE messages ADD COLUMN active INTEGER DEFAULT 1',
+            'ALTER TABLE messages ADD COLUMN compacted INTEGER DEFAULT 0',
+            'ALTER TABLE messages ADD COLUMN message_uid TEXT')
+    add_session(state, 'chat', now - 1000, title='Chat', ended_at=now - 100, last_activity_at=now - 100,
+                usage={'input_tokens': 3_000_000, 'api_call_count': 3})
+    def message(role, at, content, uid, active=1, compacted=0):
+        insert(state, 'messages', session_id='chat', role=role, timestamp=at, content=content,
+               message_uid=uid, active=active, compacted=compacted)
+    message('user', now - 900, 'first', 'u1')
+    message('assistant', now - 890, 'answer', 'a1')
+    message('user', now - 800, 'same request', 'u2')
+    message('assistant', now - 790, 'answer', 'a2')
+    message('user', now - 700, 'same request', 'u3')
+    message('assistant', now - 690, 'answer', 'a3')
+    before = tasks(calculate(1, tmp_path))
+    run_sql(state, "UPDATE messages SET active=0, compacted=1 WHERE message_uid IN ('u1','a1')",
+            "UPDATE messages SET active=0 WHERE message_uid IN ('u2','a2')",
+            f"UPDATE sessions SET last_activity_at={now - 50} WHERE id='chat'")
+    message('user', now - 780, '[CONTEXT COMPACTION] summary', 'summary')
+    message('user', now - 800, 'same request', 'u2')
+    message('assistant', now - 790, 'answer', 'a2')
+    result = calculate(1, tmp_path)
+    actual = tasks(result)
+    assert len(actual) == 3
+    assert [(t['started_at'], t['api_calls'], t['cost_usd']) for t in actual] == [
+        (t['started_at'], t['api_calls'], t['cost_usd']) for t in before]
+    assert [t['api_calls'] for t in actual] == [1, 1, 1]
+    assert [t['cost_usd'] for t in actual] == [1, 1, 1]
+    assert result['overview']['cost_usd'] == 3
+    assert result['overview']['tasks'] == 3
+
+
+def test_legacy_compaction_copies_without_uids_are_not_tasks(tmp_path):
+    now = time.time()
+    state = make_state(tmp_path / 'state.db')
+    run_sql(state, 'ALTER TABLE messages ADD COLUMN active INTEGER DEFAULT 1',
+            'ALTER TABLE messages ADD COLUMN compacted INTEGER DEFAULT 0',
+            'ALTER TABLE messages ADD COLUMN tool_call_id TEXT',
+            'ALTER TABLE messages ADD COLUMN tool_calls TEXT',
+            'ALTER TABLE messages ADD COLUMN tool_name TEXT')
+    add_session(state, 'chat', now - 1000, last_activity_at=now - 100,
+                usage={'input_tokens': 2_000_000, 'api_call_count': 2})
+    for role, at, content, active, compacted in [
+        ('user', now - 900, 'first', 0, 1), ('assistant', now - 890, 'answer', 0, 1),
+        ('user', now - 800, 'second', 0, 1), ('assistant', now - 790, 'answer', 0, 1),
+        ('user', now - 780, '[CONTEXT COMPACTION] summary', 1, 0),
+        ('user', now - 800, 'second', 1, 0), ('assistant', now - 790, 'answer', 1, 0),
+    ]:
+        insert(state, 'messages', session_id='chat', role=role, timestamp=at, content=content, active=active, compacted=compacted)
+    actual = tasks(calculate(1, tmp_path))
+    assert len(actual) == 2
+    assert [t['cost_usd'] for t in actual] == [1, 1]
+
+
+def test_legacy_multiple_compaction_generations_do_not_repeat_turns(tmp_path):
+    now = time.time()
+    state = make_state(tmp_path / 'state.db')
+    run_sql(state, 'ALTER TABLE messages ADD COLUMN active INTEGER DEFAULT 1')
+    add_session(state, 'chat', now - 100, last_activity_at=now - 1)
+    for active in (0, 0, 1):
+        for role, at, text in [('user', now - 90, 'request'), ('assistant', now - 80, 'answer')]:
+            insert(state, 'messages', session_id='chat', role=role, timestamp=at, content=text, active=active)
+    actual = tasks(calculate(1, tmp_path))
+    assert len(actual) == 1
+    assert actual[0]['api_calls'] == 1
+
+
+def test_compaction_handoff_with_unrepresented_live_request_is_a_turn(tmp_path):
+    now = time.time()
+    state = make_state(tmp_path / 'state.db')
+    add_session(state, 'chat', now - 100, last_activity_at=now - 1, messages=[
+        ('user', now - 90, 'earlier'), ('assistant', now - 80, 'answer'),
+        ('user', now - 70, '[CONTEXT COMPACTION] summary\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---\nnew request'),
+        ('assistant', now - 60, 'answer')])
+    actual = tasks(calculate(1, tmp_path))
+    assert [t['started_at'] for t in actual] == [round(now - 90), round(now - 70)]
+
+
+def test_compaction_replays_and_uid_carries_do_not_duplicate_requests(tmp_path):
+    now = time.time()
+    state = make_state(tmp_path / 'state.db')
+    run_sql(state, 'ALTER TABLE messages ADD COLUMN message_uid TEXT')
+    add_session(state, 'chat', now - 100, last_activity_at=now - 1)
+    marker = '--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
+    replay = '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]'
+    for role, at, text, uid in [
+        ('user', now - 90, 'request', 'u'),
+        ('user', now - 80, f'[CONTEXT COMPACTION] summary\n{marker}\nrequest', 'u'),
+        ('user', now - 70, f'[CONTEXT COMPACTION] summary\n{marker}\n{replay}\nrequest', 'replay'),
+        ('assistant', now - 60, 'answer', 'a'),
+        ('user', now - 50, f'[CONTEXT COMPACTION] summary\n{marker}\n{replay}\nnew request', 'new'),
+        ('assistant', now - 40, 'answer', 'b'),
+    ]:
+        insert(state, 'messages', session_id='chat', role=role, timestamp=at, content=text, message_uid=uid)
+    actual = tasks(calculate(1, tmp_path))
+    assert [t['started_at'] for t in actual] == [round(now - 90), round(now - 50)]
+    assert [t['api_calls'] for t in actual] == [1, 1]
+
+
+def test_compaction_replays_of_same_embedded_request_across_generations(tmp_path):
+    now = time.time()
+    state = make_state(tmp_path / 'state.db')
+    run_sql(state, 'ALTER TABLE messages ADD COLUMN message_uid TEXT', 'ALTER TABLE messages ADD COLUMN active INTEGER DEFAULT 1')
+    add_session(state, 'chat', now - 100, last_activity_at=now - 1)
+    marker = '--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
+    replay = '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]'
+    for uid, active, snapshot in [('one', 0, 'old'), ('two', 1, 'new')]:
+        insert(state, 'messages', session_id='chat', role='user', timestamp=now - 90, active=active,
+               message_uid=uid, content=f'[CONTEXT COMPACTION] {snapshot}\n{marker}\n{replay}\nrequest')
+    insert(state, 'messages', session_id='chat', role='assistant', timestamp=now - 80, content='answer')
+    insert(state, 'messages', session_id='chat', role='user', timestamp=now - 70, active=1,
+           message_uid='three', content=f'[CONTEXT COMPACTION] later\n{marker}\n{replay}\nrequest')
+    insert(state, 'messages', session_id='chat', role='assistant', timestamp=now - 60, content='answer')
+    actual = tasks(calculate(1, tmp_path))
+    assert [t['started_at'] for t in actual] == [round(now - 90), round(now - 70)]
+    assert [t['api_calls'] for t in actual] == [1, 1]
+
+
+def test_old_cached_turns_and_summaries_are_not_served(tmp_path, monkeypatch):
+    now = time.time()
+    state = make_state(tmp_path / 'state.db')
+    add_session(state, 'chat', now - 100, last_activity_at=now - 50,
+                messages=[('user', now - 90), ('assistant', now - 80)])
+    selected = summary.selected_profiles(tmp_path)
+    with closing(summary.cache(tmp_path)) as db:
+        db.execute('INSERT INTO turns_v4 VALUES (?,?,?,?)', (str(state), 'chat', now - 50, json.dumps({'turns': []})))
+        value = summary.empty(7, tmp_path, selected)
+        value['warming'] = False
+        db.execute('INSERT INTO summaries VALUES (?,?,?)', (7, now, json.dumps(value)))
+        db.execute('PRAGMA user_version=1')
+    monkeypatch.setattr(summary, 'refresh', lambda *args: None)
+    assert summary.get_cached(7, tmp_path)['warming'] is True
+    result = calculate(7, tmp_path)
+    assert result['overview']['tasks'] == 1
+    assert summary.stored_summary(7, tmp_path, selected)[0] is None
+
+
 def test_only_the_last_turn_of_a_recent_open_session_is_running(tmp_path):
     now = time.time()
     state = make_state(tmp_path / 'state.db')

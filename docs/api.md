@@ -54,7 +54,7 @@ Returns the common contract, selected profiles, period, timezone, warming, failu
 
 ## `GET health`
 
-`{"ok": true, "version": "0.16.0"}`
+`{"ok": true, "version": "0.16.1"}`
 
 ## Files
 
