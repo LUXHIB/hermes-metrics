@@ -161,7 +161,7 @@
 .hm-root .hm-desktop-project{position:sticky;top:0}
 .hm-root .hm-rack{height:var(--hm-pane-h,100vh);overflow-y:auto;scrollbar-width:thin;padding:20px 16px 16px;border-right:1px solid var(--hm-line)}
 .hm-root .hm-rack h1{font-size:30px}
-.hm-root .hm-version{display:inline-block;margin-left:10px;vertical-align:middle;color:var(--hm-soft);font-size:12px;font-weight:400;letter-spacing:normal}
+.hm-root .hm-version{display:inline-block;margin-left:8px;vertical-align:middle;padding:1px 6px;border:1px solid var(--hm-line);border-radius:6px;color:var(--hm-soft);font-size:12px;font-weight:400;letter-spacing:normal;white-space:nowrap}
 .hm-root .hm-rack-search{display:flex;align-items:center;gap:8px;height:36px;margin:12px 0 16px;padding:0 10px;border:1px solid var(--hm-line);border-radius:6px;background:var(--hm-card);cursor:text}
 .hm-root .hm-rack-search .hm-icon{color:var(--hm-soft)}
 .hm-root .hm-rack-search input{flex:1 1 0;width:0;height:100%;border:0;background:transparent;color:inherit;font:inherit}
