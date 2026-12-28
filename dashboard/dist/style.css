@@ -241,3 +241,53 @@
 @container hm (min-width:901px) and (max-width:1199px){.hm-root .hm-panel .hm-table-sized{table-layout:auto}.hm-root .hm-table-sized th:not([aria-sort=ascending],[aria-sort=descending]) .hm-sort svg{display:none}}
 @container hm (min-width:641px){.hm-root .hm-gantt-sessions .hm-gantt-row{grid-template-columns:minmax(0,280px) minmax(0,1fr) 28px;height:28px}.hm-root .hm-gantt-sessions .hm-gantt-axis{margin-right:38px}}
 @container hm (max-width:640px){.hm-root .hm-gantt-sessions .hm-gantt-row{position:relative;min-height:44px;padding-right:52px}.hm-root .hm-gantt-sessions .hm-session-icon{position:absolute;top:0;right:0}.hm-root .hm-gantt-sessions .hm-gantt-axis{margin-right:52px}}
+/* Quotas: one block per subscription, bars in the theme's state colours. */
+.hm-root .hm-q-list{display:grid;gap:10px;margin:8px 0}
+.hm-root .hm-q-card{border:1px solid var(--hm-line);border-radius:9px;background:var(--hm-card)}
+.hm-root .hm-q-summary{padding:8px 14px 12px;cursor:pointer}
+.hm-root .hm-q-card h3,.hm-root .hm-q-card h4{margin:0;font-size:16px}
+.hm-root .hm-q-card h4{font-size:14px;margin-top:6px}
+.hm-root .hm-q-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;width:100%;min-height:44px;padding:0;border:0;background:transparent;text-align:left}
+.hm-root .hm-q-state{font-size:13px;font-weight:600;padding:1px 8px;border:1px solid currentColor;border-radius:20px;color:var(--hm-soft)}
+.hm-root [data-state=ok]>.hm-q-summary .hm-q-head .hm-q-state{color:var(--hm-green)}
+.hm-root [data-state=at_risk]>.hm-q-summary .hm-q-head .hm-q-state,.hm-root [data-state=at_risk]>.hm-q-window-head .hm-q-state{color:var(--hm-yellow)}
+.hm-root [data-state=exhausted]>.hm-q-summary .hm-q-head .hm-q-state,.hm-root [data-state=exhausted]>.hm-q-window-head .hm-q-state{color:var(--hm-red)}
+.hm-root .hm-q-toggle{margin-left:auto;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.hm-root .hm-q-note{font-size:13px}
+.hm-root .hm-q-window{margin-top:10px}
+.hm-root .hm-q-window-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
+.hm-root .hm-q-window-head>:last-child{margin-left:auto}
+.hm-root .hm-q-bar{position:relative;height:14px;margin:7px 0 6px;border-radius:4px;background:color-mix(in srgb,var(--hm-text) 12%,transparent)}
+.hm-root .hm-q-nodata{background:transparent;border:1px dashed var(--hm-soft)}
+.hm-root .hm-q-bar i{position:absolute;top:0;bottom:0}
+.hm-root .hm-q-used{left:0;border-radius:4px;background:var(--hm-accent)}
+.hm-root [data-state=at_risk]>.hm-q-bar .hm-q-used{background:var(--hm-yellow)}
+.hm-root [data-state=exhausted]>.hm-q-bar .hm-q-used{background:var(--hm-red)}
+.hm-root .hm-q-reserve{right:0;border-radius:0 4px 4px 0;border-left:1px solid var(--hm-text);background:repeating-linear-gradient(45deg,transparent 0 3px,var(--hm-soft) 3px 5px)}
+.hm-root .hm-q-bar .hm-q-forecast{top:-4px;bottom:-4px;width:3px;margin-left:-2px;background:var(--hm-text);box-shadow:0 0 0 1px var(--hm-card)}
+.hm-root .hm-q-text{font-variant-numeric:tabular-nums}
+.hm-root .hm-q-detail{display:grid;gap:10px;padding:12px 14px;border-top:1px solid var(--hm-line)}
+.hm-root .hm-q-estimate-block{display:grid;gap:6px}
+.hm-root .hm-q-estimates{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:0}
+.hm-root .hm-q-estimates>div{padding:8px 10px;border:1px solid var(--hm-line);border-radius:7px}
+.hm-root .hm-q-estimates>.hm-q-basis{border:2px solid var(--hm-accent)}
+.hm-root .hm-q-estimates dt{font-size:12px;color:var(--hm-soft)}
+.hm-root .hm-q-estimates dd{margin:0;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.hm-root .hm-q-estimates small{display:block;font-size:12px;font-weight:400}
+.hm-root .hm-q-reserve-form{display:grid;gap:6px;padding:10px 0;border-block:1px solid var(--hm-line)}
+.hm-root .hm-q-reserve-form>div{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.hm-root .hm-q-reserve-form input,.hm-root .hm-q-reserve-form button{min-height:44px;padding:6px 14px;border:1px solid var(--hm-line);border-radius:6px;background:var(--hm-card);color:var(--hm-text);font:inherit}
+.hm-root .hm-q-reserve-form input{width:100px}
+.hm-root .hm-q-reserve-form button[aria-disabled=true]{opacity:.6;cursor:default}
+.hm-root .hm-q-all{margin-top:14px}
+.hm-root .hm-q-all>summary{min-height:44px;padding:10px 0;font-weight:600}
+.hm-root .hm-panel .hm-q-origins .hm-q-model td{font-weight:400;color:var(--hm-soft)}
+.hm-root .hm-panel .hm-q-origins .hm-q-model td:first-child{padding-left:18px}
+.hm-root .hm-panel .hm-q-source{display:block;min-height:44px;width:100%;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.hm-root .hm-q-source>span{text-decoration:underline;text-underline-offset:3px}
+.hm-root .hm-q-source>small{display:block;font-weight:400;color:var(--hm-soft)}
+.hm-root .hm-q-skeleton{flex-direction:column;align-items:stretch}
+.hm-root .hm-skeleton-card.hm-q-skeleton .hm-sk{flex:none}
+/* Five tabs beside the project column. */
+@container hm (min-width:901px) and (max-width:1100px){.hm-root .hm-tabs button{padding-inline:8px}}
+@container hm (max-width:640px){.hm-root .hm-q-estimates{grid-template-columns:repeat(2,minmax(0,1fr))}.hm-root .hm-q-window-head>:last-child{margin-left:0;flex-basis:100%}.hm-root .hm-q-summary,.hm-root .hm-q-detail{padding-inline:10px}.hm-root .hm-panel .hm-q-origins .hm-q-model{width:auto;margin-left:14px}.hm-root .hm-panel .hm-q-origins .hm-q-model td:first-child{padding-left:0}}

@@ -12,6 +12,13 @@ export const fixture = name => JSON.parse(readFileSync(new URL(`tests/fixtures/$
 export const units = (() => { const s=fixture('summary'); return s.tasks.map(row => Object.fromEntries(s.task_columns.map((c,i)=>[c,row[i]]))); })();
 const files = {'/':'tests/ui/harness.html','/index.js':'dashboard/dist/index.js','/style.css':'dashboard/dist/style.css','/react.js':packageFile('react','umd/react.development.js'),'/react-dom.js':packageFile('react-dom','umd/react-dom.development.js')};
 export const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || (existsSync(systemChromium) ? systemChromium : undefined),headless:true,args:['--no-sandbox']});
+// The sample signal, with the reserves saved during the test and the margins they give.
+function quotaFixture(server) {
+  const data=fixture('quota');
+  for(const s of data.subscriptions){const percent=server.reserveValues?.[s.id];if(percent==null)continue;s.reserve_percent=percent;for(const w of s.windows)if(w.margin_percent!=null)w.margin_percent=100-percent-w.forecast_percent;}
+  server.quota?.(data);
+  return data;
+}
 // `server` is read on every request, so a test can change what the API answers while the page runs.
 // `thrown` replaces the error the page receives for a failed request (the shapes of the real fetchers).
 export async function makePage({width=1280, desktop=false, server={}, thrown=null, hostHeight=null, panel=null}={}) {
@@ -31,8 +38,16 @@ export async function makePage({width=1280, desktop=false, server={}, thrown=nul
       }
       if(name==='fix') { const req=route.request(); server.posts ||= []; server.posts.push({method:req.method(),body:req.postDataJSON()}); if(server.fixDelay) await new Promise(resolve=>setTimeout(resolve,server.fixDelay)); if(server.fixStatus) return route.fulfill({status:server.fixStatus,json:{detail:'error'}}); return route.fulfill({json:{board:'fictional',card_id:'t_1234567890abcdef',status:'ready',created:true}}); }
       if(server.delay) await new Promise(resolve=>setTimeout(resolve,server.delay));
-      const status=['summary','insights'].includes(name) ? server.status?.[name] : 404;
+      if(path.endsWith('/quota/reserve')) {
+        const request=route.request(), body=request.postDataJSON(); (server.reserves ||= []).push({method:request.method(),body});
+        if(server.reserveDelay) await new Promise(resolve=>setTimeout(resolve,server.reserveDelay));
+        if(server.reserveStatus) return route.fulfill({status:server.reserveStatus,json:{detail:'error'}});
+        (server.reserveValues ||= {})[body.subscription]=body.percent;
+        return route.fulfill({json:quotaFixture(server)});
+      }
+      const status=['summary','insights','quota'].includes(name) ? server.status?.[name] : 404;
       if(status) return route.fulfill({status,json:{detail:status===404?'Not Found':'upstream answered 404'}});
+      if(name==='quota') { const data=quotaFixture(server); if(server.contract) data.contract=server.contract; return route.fulfill({json:data}); }
       const data=fixture(server.cold && !server.ready ? 'cold-'+name : name);
       if(server.stale) data.warming=true;
       if(server.contract) data.contract=server.contract;
@@ -65,7 +80,7 @@ export async function open(page,url='/?days=7') { const response=page.waitForRes
 export const params = page => new URL(page.url()).searchParams;
 export {assert};
 
-export const tabs=[['Costs','Where does the money go?',['By model','By project','Calendar','Hours']],['Models','Which model does which kind of task?',[]],['Savings','What should change first?',[]],['Tasks','What did each task cost?',['List','With sub-agents','Timeline','Duration and cost','Started tasks','By profile']]];
+export const tabs=[['Costs','Where does the money go?',['By model','By project','Calendar','Hours']],['Quotas','What is using up my quotas?',[]],['Models','Which model does which kind of task?',[]],['Savings','What should change first?',[]],['Tasks','What did each task cost?',['List','With sub-agents','Timeline','Duration and cost','Started tasks','By profile']]];
 export const tabButton = (page,name) => page.getByRole('tab',{name:new RegExp('^'+name+'( \\d+)?$')});
 /** Visits every tab and sub-view; `check(label, subview)` runs on each one. */
 export async function eachView(page,check) {

@@ -25,6 +25,7 @@ import hm_insights as insights
 import hm_fix as fix
 import hm_events as events
 import hm_core as core
+import hm_quota as quota
 
 
 def _pricing_table():
@@ -59,6 +60,24 @@ def get_insights(days: int = 7):
     result = dict(insights.get_cached(period(days)))
     result['fix'] = fix.state(aggregation.home_path())
     return JSONResponse(result)
+
+
+class ReserveRequest(BaseModel):
+    subscription: str
+    percent: int = Field(strict=True, ge=0, le=100)
+
+
+@router.get('/quota')
+def get_quota():
+    return quota.calculate(aggregation.home_path())
+
+
+@router.post('/quota/reserve')
+def post_reserve(request: ReserveRequest):
+    try:
+        return quota.set_reserve(aggregation.home_path(), request.subscription, request.percent)
+    except KeyError:
+        raise HTTPException(status_code=404, detail='Unknown or view-only subscription')
 
 
 class PreviewRequest(BaseModel):

@@ -2,6 +2,10 @@
 
 The [API](api.md) describes the fields. This page explains the rules behind the numbers.
 
+## Quotas
+
+Optional local subscription readings, forecasts and reserves are described in [Quota signal](quota-signal.md).
+
 ## Costs and tokens
 
 - Costs are API-rate equivalents, never invoices. A subscription is "included": it is not billed per token.

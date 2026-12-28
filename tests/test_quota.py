@@ -1,0 +1,130 @@
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+SCRIPT = Path(__file__).resolve().parents[1] / 'dashboard/hm_quota.py'
+
+
+def test_quota_cli_reserve_and_stale(tmp_path):
+    now = time.time()
+    reading = tmp_path / 'reading.json'
+    reading.write_text(json.dumps({'collected_at': now, 'providers': [
+        {'id': 'claude', 'name': 'Claude', 'status': 'ok', 'windows': [{'label': 'Week', 'used_percent': 20, 'resets_at': now + 3.5 * 86400}]},
+        {'id': 'grok', 'status': 'ok', 'windows': [{'label': 'Week', 'used_percent': 0, 'resets_at': now + 3.5 * 86400}]}]}))
+    (tmp_path / 'config.yaml').write_text('plugins: {entries: {hermes-metrics: {settings: {quota_file: ' + json.dumps(str(reading)) + '}}}}')
+    def cli():
+        return json.loads(subprocess.check_output([sys.executable, str(SCRIPT), '--home', str(tmp_path)], text=True))
+    first = cli()
+    claude, grok = first['subscriptions']
+    assert claude['state'] == 'ok' and claude['mobilisable']
+    assert grok['state'] == 'view_only' and not grok['mobilisable']
+    from dashboard import hm_quota
+    hm_quota.set_reserve(tmp_path, 'claude', 70)
+    changed = cli()['subscriptions'][0]
+    assert changed['state'] == 'at_risk' and not changed['mobilisable']
+    assert changed['windows'][0]['margin_percent'] < claude['windows'][0]['margin_percent']
+    data = json.loads(reading.read_text()); data['collected_at'] = now - 1000
+    reading.write_text(json.dumps(data))
+    stale = cli()['subscriptions'][0]
+    assert stale['state'] == 'unknown' and stale['windows'][0]['used_percent'] is None
+
+
+def test_missing_quota_file_is_reported(tmp_path):
+    (tmp_path / 'config.yaml').write_text('plugins: {entries: {hermes-metrics: {settings: {quota_file: /missing/quota.json}}}}')
+    result = json.loads(subprocess.check_output([sys.executable, str(SCRIPT), '--home', str(tmp_path)], text=True))
+    assert result['configured'] and not result['fresh'] and result['errors']
+
+def test_estimates_merge_profiles_and_exhausted_window(tmp_path, monkeypatch):
+    import sqlite3
+    from dashboard import hm_quota
+    now = time.time()
+    monkeypatch.setattr(hm_quota.time, 'time', lambda: now)
+    other = tmp_path / 'profiles/other'
+    other.mkdir(parents=True)
+    reading = tmp_path / 'reading.json'
+    reading.write_text(json.dumps({'collected_at': now, 'providers': [{'id': 'claude', 'status': 'ok', 'windows': [
+        {'label': 'Week', 'used_percent': 20, 'resets_at': now + 3.5 * 86400},
+        {'label': '5 h', 'used_percent': 100, 'resets_at': now + 3600}]}]}))
+    (tmp_path / 'config.yaml').write_text('plugins: {entries: {hermes-metrics: {settings: {profiles: [other], quota_file: ' + json.dumps(str(reading)) + '}}}}')
+    dbpath = other / 'plugin-data/hermes-metrics/events.db'
+    dbpath.parent.mkdir(parents=True)
+    with sqlite3.connect(dbpath) as db:
+        db.execute('CREATE TABLE quota_samples(ts REAL, subscription TEXT, window TEXT, used REAL, resets_at REAL)')
+        db.execute('INSERT INTO quota_samples VALUES (?,?,?,?,?)', (now - 36000, 'claude', 'Week', 10, now + 3.5 * 86400))
+        db.execute('CREATE TABLE calls(ts REAL, profile TEXT, provider TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_write_tokens INTEGER)')
+        for age in (8 * 86400, 4 * 86400, 86400):
+            db.execute('INSERT INTO calls VALUES (?,?,?,?,?,?,?)', (now-age, 'other', 'anthropic', 'model', 100, 0, 0))
+    state = other / 'state.db'
+    with sqlite3.connect(state) as db:
+        db.execute('CREATE TABLE sessions(id TEXT, source TEXT, started_at REAL)')
+        db.execute('CREATE TABLE session_model_usage(session_id TEXT, billing_provider TEXT, model TEXT, input_tokens INTEGER, output_tokens INTEGER, cache_write_tokens INTEGER)')
+        db.execute("INSERT INTO sessions VALUES ('s','kanban',?)", (now-100,))
+        db.execute("INSERT INTO session_model_usage VALUES ('s','anthropic','model',100,0,0)")
+    with sqlite3.connect(tmp_path / 'kanban.db') as db:
+        db.execute('CREATE TABLE tasks(status TEXT, provider_override TEXT)')
+        db.execute("INSERT INTO tasks VALUES ('ready',NULL)")
+    sub = hm_quota.calculate(tmp_path)['subscriptions'][0]
+    w = sub['windows'][0]
+    assert all(value is not None for value in w['estimates'].values())
+    assert w['forecast_percent'] == max(w['estimates'].values())
+    assert sub['state'] == 'exhausted' and sub['limiting_window'] == '5 h' and not sub['mobilisable']
+
+
+def test_quota_http_validation(tmp_path):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from dashboard.plugin_api import router
+    now = time.time()
+    reading = tmp_path / 'reading.json'
+    reading.write_text(json.dumps({'collected_at': now, 'providers': [{'id': 'claude', 'status': 'ok', 'windows': []}, {'id': 'grok', 'status': 'ok', 'windows': []}]}))
+    (tmp_path / 'config.yaml').write_text('plugins: {entries: {hermes-metrics: {settings: {quota_file: ' + json.dumps(str(reading)) + '}}}}')
+    app = FastAPI(); app.include_router(router)
+    client = TestClient(app)
+    assert client.get('/quota').status_code == 200
+    for percent in (True, '10', -1, 101):
+        assert client.post('/quota/reserve', json={'subscription': 'claude', 'percent': percent}).status_code == 422
+    for ident in ('unknown', 'grok'):
+        assert client.post('/quota/reserve', json={'subscription': ident, 'percent': 10}).status_code == 404
+    assert client.post('/quota/reserve', json={'subscription': 'claude', 'percent': 20}).json()['subscriptions'][0]['reserve_percent'] == 20
+
+def test_garbled_window_timestamp_does_not_crash(tmp_path):
+    from dashboard import hm_quota
+    reading = tmp_path / 'reading.json'
+    reading.write_text(json.dumps({'collected_at': time.time(), 'providers': [{'id': 'claude', 'status': 'ok', 'windows': [{'label': 'Month', 'used_percent': 5, 'resets_at': 1e100}]}]}))
+    (tmp_path / 'config.yaml').write_text('plugins: {entries: {hermes-metrics: {settings: {quota_file: ' + json.dumps(str(reading)) + '}}}}')
+    result = hm_quota.calculate(tmp_path)
+    assert result['errors'] and not any(s['mobilisable'] for s in result['subscriptions'])
+
+def test_scope_expired_and_provider_staleness(tmp_path):
+    from dashboard import hm_quota
+    now = time.time()
+    reading = tmp_path / 'reading.json'
+    data = {'collected_at': now, '_provider_collected_at': {'codex': now - 901}, 'providers': [
+        {'id': 'claude', 'status': 'ok', 'windows': [{'label': 'Week Fable', 'used_percent': 5, 'resets_at': now + 86400}, {'label': 'Session', 'used_percent': 20, 'resets_at': now - 1}]},
+        {'id': 'codex', 'status': 'ok', 'windows': [{'label': 'Week', 'used_percent': 5, 'resets_at': now + 86400}]}]}
+    reading.write_text(json.dumps(data))
+    (tmp_path / 'config.yaml').write_text('plugins: {entries: {hermes-metrics: {settings: {quota_file: ' + json.dumps(str(reading)) + '}}}}')
+    first, second = hm_quota.calculate(tmp_path)['subscriptions']
+    assert first['state'] == 'unknown' and not first['mobilisable']
+    assert first['windows'][0]['scope'] == 'fable'
+    assert first['windows'][1]['used_percent'] is None
+    assert second['status'] == 'stale' and second['windows'][0]['used_percent'] is None
+
+
+def test_hook_sampling_does_not_drop_call(tmp_path):
+    import sqlite3
+    from dashboard.hm_events import EventRecorder
+    now = time.time()
+    reading = tmp_path / 'reading.json'
+    reading.write_text(json.dumps({'collected_at': now, 'providers': [{'id': 'claude', 'status': 'ok', 'windows': [{'label': 'Week', 'used_percent': 5, 'resets_at': now + 86400}]}]}))
+    (tmp_path / 'config.yaml').write_text('plugins: {entries: {hermes-metrics: {settings: {quota_file: ' + json.dumps(str(reading)) + '}}}}')
+    recorder = EventRecorder(tmp_path)
+    recorder.api_call(model='test', provider='anthropic', profile='default', usage={'input_tokens': 2})
+    recorder.api_call(model='test', provider='anthropic', profile='default', usage={'input_tokens': 3})
+    recorder.close()
+    with sqlite3.connect(tmp_path / 'plugin-data/hermes-metrics/events.db') as db:
+        assert db.execute('SELECT count(*) FROM calls').fetchone()[0] == 2
+        assert db.execute('SELECT count(*) FROM quota_samples').fetchone()[0] == 1

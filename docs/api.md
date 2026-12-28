@@ -14,12 +14,17 @@ Both main routes answer at once with the last stored result. `warming: true` mea
 | `thresholds` | level thresholds: `tools`, `minutes`, `calls`, each `[medium, hard]` |
 | `overview` | `tokens` {`total`, `input`, `output`, `cache_read`, `cache_write`}, `cost_usd`, `tasks` |
 | `models[]` | `model`, `provider`, `billing` (`included`, `billed`, `unknown`), `sessions`, `calls`, `tokens`, `cost_usd`, `pricing_known` |
+| `origins[]` | `provider`, `model`, `origin`, `calls`, `input`, `cache_read`, `cache_write`, `output`; origins are conversation, notification, card, subagent, auxiliary, scheduled or unclassified |
 | `levels_total` | number of tasks per level: `simple`, `medium`, `hard` |
 | `projects[]` | `name`, `hermes_project`, `cost_usd`, `tokens`, `tasks`, `levels` |
 | `task_columns`, `tasks` | column names, then one array per task started in the period |
 | `calls` | exact call times from `events.db`: `since`, `bucket_s`, `models`, `points` as `[time, [tokens per model]]` |
 
 Task columns: `kind` (`card`, `subagent`, `chat`), `profile`, `title`, `model`, `level`, `started_at`, `ended_at`, `running`, `active_s`, `tokens`, `cost_usd`, `project`, `board`, `card_id`, `session_id`, `tool_calls`, `api_calls`. In the UI, click the card number to copy its full ID for Kanban search.
+
+## `GET quota` and `POST quota/reserve`
+
+`GET quota` computes the [quota signal](quota-signal.md) synchronously. `POST quota/reserve` accepts `{"subscription":"claude","percent":15}` and returns the new signal. Percent must be a strict integer from 0 to 100 (otherwise 422); unknown or view-only subscriptions return 404.
 
 ## `GET insights?days=7`
 
@@ -45,11 +50,14 @@ Errors for both: 404 missing finding, 409 unknown or expired preview, 422 invali
 
 ## `GET health`
 
-`{"ok": true, "version": "0.14.0"}`
+`{"ok": true, "version": "0.15.0"}`
 
 ## Files
 
 All in `<profile home>/plugin-data/hermes-metrics/`, one folder per profile (`~/.hermes` for the default one):
 
-- `events.db`: calls recorded by the `post_api_request` hook. Cannot be rebuilt.
-- `cache.db`: stored summary and insights results of the profile's view. Safe to delete; it is rebuilt at the next visit.
+- `events.db`: calls recorded by the `post_api_request` hook and up to 40 days of quota samples. Calls cannot be rebuilt.
+- `reserves.json`: per-subscription quota reserves for the active profile.
+- `cache.db`: stored summary and insights results and message-free turn metadata of the profile's view. Safe to delete; it is rebuilt at the next visit.
+
+The optional readings JSON lives at the path configured by `quota_file`; Usage does not fetch it from providers.

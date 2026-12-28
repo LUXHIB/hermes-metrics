@@ -177,7 +177,7 @@ def test_blank_root_gives_an_empty_payload(tmp_path, days):
 
 def test_contract_keys_of_computed_and_cold_payloads(tmp_path):
     expected = {'contract', 'generated_at', 'warming', 'failure', 'errors', 'timezone', 'period', 'thresholds', 'overview', 'models',
-                'levels_total', 'projects', 'task_columns', 'tasks', 'calls', 'profiles'}
+                'levels_total', 'projects', 'task_columns', 'tasks', 'calls', 'profiles', 'origins'}
     cold = summary.empty(7, tmp_path, summary.selected_profiles(tmp_path))
     assert set(cold) == set(calculate(7, tmp_path)) == expected
     assert cold['contract'] == '1' and cold['warming'] is True and cold['overview']['tasks'] is None
@@ -277,6 +277,26 @@ def test_link_candidates_are_indexed_without_losing_matches(tmp_path, monkeypatc
     rows = {r['card_id']: r['session_id'] for r in tasks(calculate(7, tmp_path))}
     assert rows == {'a': 'cwd', 'b': 'title', 'c': 'both', 'd': None}
     assert dict(seen) == {'Cwd': ['cwd'], 'Title': ['title'], 'Both': ['both'], 'Ambiguous': ['amb1', 'amb2']}
+
+
+def test_origins_count_notifications_cards_and_auxiliary_without_message_text(tmp_path):
+    now = time.time()
+    state = make_state(tmp_path / 'state.db')
+    run_sql(state, 'ALTER TABLE session_model_usage ADD COLUMN task TEXT')
+    add_session(state, 'chat', now - 60, usage={'input_tokens': 100, 'api_call_count': 2},
+                messages=[('user', now - 59, '[kanban] Task private text'), ('assistant', now - 58),
+                          ('user', now - 57, 'private conversation'), ('assistant', now - 56)])
+    insert(state, 'session_model_usage', session_id='chat', model='claude-test', billing_provider=SUB, task='title', input_tokens=7, api_call_count=1)
+    other = make_state(tmp_path / 'profiles/other/state.db')
+    add_session(other, 'card', now - 55, source='kanban', usage={'input_tokens': 30, 'api_call_count': 1})
+    count_also(tmp_path, 'other')
+    result = calculate(7, tmp_path)
+    origins = {row['origin']: row for row in result['origins']}
+    assert {k: v['input'] for k, v in origins.items()} == {'notification': 50, 'conversation': 50, 'card': 30, 'auxiliary': 7}
+    assert sum(row['input'] for row in result['origins']) == result['overview']['tokens']['input']
+    assert 'private text' not in json.dumps(result)
+    with summary.ro(summary.cache_path(tmp_path)) as db:
+        assert 'private text' not in str(db.execute('SELECT data FROM turns_v4').fetchall())
 
 
 def test_timezone_precedence_and_invalid_fallback(tmp_path, monkeypatch):
@@ -384,7 +404,7 @@ def test_turns_are_cached_until_the_session_moves(tmp_path, monkeypatch):
     run_sql(tmp_path / 'cache/cache.db', 'CREATE TABLE turns (x)', 'CREATE TABLE turns_v2 (x)', 'CREATE TABLE kpis (x)', 'CREATE TABLE activities (x)')
     first = calculate(7, tmp_path)
     with summary.ro(summary.cache_path(tmp_path)) as db:
-        assert {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")} == {'turns_v3', 'summaries', 'insights'}
+        assert {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")} == {'turns_v4', 'summaries', 'insights'}
     real = summary.read_session
     monkeypatch.setattr(summary, 'read_session', lambda *a: pytest.fail('cache miss'))
     assert calculate(7, tmp_path)['tasks'] == first['tasks']
@@ -448,3 +468,10 @@ def test_the_period_starts_on_a_local_hour_so_that_both_payloads_add_up():
         assert 0 <= now - 30 * 86400 - start < 3600
         local = dt.datetime.fromtimestamp(start, ZoneInfo(name))
         assert (local.minute, local.second) == (0, 0), name
+
+def test_old_cached_summary_without_origins_is_not_served(tmp_path, monkeypatch):
+    with closing(summary.cache(tmp_path)) as db:
+        db.execute('INSERT INTO summaries VALUES (7, ?, ?)', (time.time(), json.dumps({'contract': '1', 'profiles': ['default']})))
+    monkeypatch.setattr(summary, 'refresh', lambda *args: None)
+    result = summary.get_cached(7, tmp_path)
+    assert result['warming'] and result['origins'] == []

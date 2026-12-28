@@ -24,8 +24,8 @@ def test_kanban_link_requires_profile_title_workspace_and_run_window():
 def test_turns_split_on_requests_and_ignore_long_gaps():
     turns = extract_turns([('assistant', 90), ('user', 100), ('assistant', 110), ('tool', 120), ('user', 130), ('assistant', 150), ('assistant', 900)])
     assert turns == [
-        {'started_at': 100, 'ended_at': 120, 'active_s': 20, 'model_calls': 1, 'tool_calls': 1},
-        {'started_at': 130, 'ended_at': 900, 'active_s': 20, 'model_calls': 2, 'tool_calls': 0},
+        {'started_at': 100, 'ended_at': 120, 'active_s': 20, 'model_calls': 1, 'tool_calls': 1, 'wake': False},
+        {'started_at': 130, 'ended_at': 900, 'active_s': 20, 'model_calls': 2, 'tool_calls': 0, 'wake': False},
     ]
 
 

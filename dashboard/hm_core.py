@@ -60,9 +60,13 @@ def extract_turns(rows):
     """Split (role, timestamp) rows into one turn per user request. Gaps over 10 minutes are not active time."""
     turns = []
     current = None
-    for role, timestamp in rows:
+    for row in rows:
+        role, timestamp = row[:2]
+        wake = row[2] if len(row) > 2 else False
+        compact = row[3] if len(row) > 3 else False
         if role == 'user':
-            current = {'started_at': timestamp, 'ended_at': None, 'active_s': 0, 'model_calls': 0, 'tool_calls': 0}
+            wake = current['wake'] if compact and current else bool(wake)
+            current = {'started_at': timestamp, 'ended_at': None, 'active_s': 0, 'model_calls': 0, 'tool_calls': 0, 'wake': wake}
             turns.append(current)
         elif current is not None and role in ('assistant', 'tool'):
             gap = max(0, timestamp - (current['ended_at'] or current['started_at']))

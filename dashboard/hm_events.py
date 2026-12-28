@@ -26,7 +26,9 @@ def root_of(home):
 
 class EventRecorder:
     def __init__(self, home):
-        self.path = Path(home) / 'plugin-data' / 'hermes-metrics' / 'events.db'
+        self.home = Path(home)
+        self.last_quota_sample = 0
+        self.path = self.home / 'plugin-data' / 'hermes-metrics' / 'events.db'
         self.queue = queue.Queue(maxsize=4096)
         self.thread = threading.Thread(target=self._worker, daemon=True, name='hermes-metrics-writer')
         self.thread.start()
@@ -71,6 +73,16 @@ class EventRecorder:
                     buckets = [int(usage.get(k + '_tokens') or 0) for k in ('input', 'output', 'cache_read', 'cache_write', 'reasoning')]
                     db.execute('INSERT INTO calls VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', (payload.get('ended_at') or now, payload.get('session_id'), payload['profile'], payload.get('model'), payload.get('provider'), payload.get('api_duration'), *buckets, payload.get('finish_reason')))
                 db.commit()
+                if kind == 'call' and now - self.last_quota_sample >= 300:
+                    self.last_quota_sample = now
+                    try:
+                        try:
+                            from . import hm_quota
+                        except ImportError:
+                            import hm_quota
+                        hm_quota.sample_readings(self.home)
+                    except Exception:
+                        pass
             except Exception:
                 if db:
                     try:

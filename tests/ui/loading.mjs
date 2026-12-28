@@ -12,7 +12,9 @@ async function cold(width,desktop=false){
     const rack=page.locator(width===390?'.hm-mobile-project .hm-rack':'.hm-desktop-project .hm-rack');
     assert.match(await rack.innerText(),/Calculating…/);
     await eachView(page,async view=>{
-      assert.match(await page.locator('#hm-panel').innerText(),/Calculating the last 7 days\. Figures appear as soon as it is done\./,view);
+      // Quotas do not wait for the period's figures: only the folded token breakdown does.
+      if(view==='Quotas') await page.locator('#hm-panel .hm-q-card').first().waitFor();
+      else assert.match(await page.locator('#hm-panel').innerText(),/Calculating the last 7 days\. Figures appear as soon as it is done\./,view);
       assert.doesNotMatch(await page.locator('main').innerText(),/No project matches|No savings found|No usage|No task matches|\b0 simple|\b0 tasks/,view);
       assert.equal(await overflows(page),false,view);
       assert.deepEqual(await frenchIn(page),[],view);
@@ -37,7 +39,7 @@ async function outdated(options,server){
     await page.getByRole('alert').getByText(restart,{exact:true}).waitFor();
     assert.equal(await page.locator('main').innerText(),restart);
     await pastNextPoll(page);
-    assert.deepEqual([...requests].sort(),['insights','summary'],'no polling');
+    assert.deepEqual([...requests].sort(),['insights','quota','summary'],'no polling');
     assert.deepEqual(await frenchIn(page),[]);
     assert.deepEqual(errors,[]);
   } finally {await page.close();}

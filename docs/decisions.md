@@ -7,7 +7,7 @@ Answer "where do my tokens go, and how much does it cost?", as a standalone plug
 ## Decisions
 
 1. The plugin measures Hermes only (Zacaria, 2026-12-20).
-2. It covers tokens and costs only. Routing lives in hermes-kanban-manager; delivery and autonomy figures live in Pilotage. It depends on neither (Zacaria, 2026-12-22).
+2. It covers usage, costs and subscription quotas. Routing lives in hermes-kanban-manager; delivery and autonomy figures live in Pilotage. It changes no routing (Zacaria, 2026-12-22; quotas added 2026-12-28).
 3. Each task carries a level, **simple / medium / hard** (Zacaria, 2026-12-20), from tool calls, active time and model calls. Tokens are excluded, and the thresholds are plugin settings. *Agent's choice: the [six-point rule](measures.md#tasks-and-levels).*
 4. History comes from the Hermes databases, read-only. One hook, `post_api_request`, records the time and tokens of each call from installation onward; prompts and messages are never stored.
 5. Costs are API-rate equivalents and shown as such; subscriptions are "included".
@@ -17,3 +17,4 @@ Answer "where do my tokens go, and how much does it cost?", as a standalone plug
 9. Usage runs on the public `hermes_sdk`; the dashboard entry point `plugin_api.py` is the only file that imports Hermes internals and hands them to the helpers; requires Hermes >= 1.1.0. *Agent's choice: version 0.12.0*.
 10. The active profile is the default for recording, caches, settings and every read; other profiles are counted only when named in the `profiles` setting, empty by default (upstream catalog review of 2026-12-28). Kanban boards and the project list stay shared, as Hermes defines them: only the runs of counted profiles are read from them.
 11. The plugin writes to no Hermes database: Fix me creates its card with `hermes kanban create`, without a shell (same review). *Agent's choice: version 0.14.0*.
+12. Usage shows quotas and forecasts from an optional local readings file, keeps a per-subscription reserve (default 10%, agent's choice), and uses the highest estimate as forecast (agent's choice). Grok is view only; Usage publishes a signal and changes no routing (Zacaria, 2026-12-28).
