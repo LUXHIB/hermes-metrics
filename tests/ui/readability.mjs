@@ -1,4 +1,3 @@
-import {readFileSync} from 'node:fs';
 import {makePage,open,run,assert,eachView,overflows,frenchIn} from './render.mjs';
 
 // A selected button must be readable with the dashboard variables, where --foreground is transparent.
@@ -39,5 +38,4 @@ await run([
     await page.getByRole('button',{name:'Duration and cost',exact:true}).click();const box=await page.locator('.hm-dots .hm-svg').boundingBox(),tip=page.locator('.hm-dots .hm-tooltip');
     for(let y=box.y+4;y<box.y+box.height&&await tip.isHidden();y+=12)for(let x=box.x+4;x<box.x+box.width&&await tip.isHidden();x+=12){await page.mouse.move(x,y);await page.evaluate(()=>new Promise(requestAnimationFrame));}
     assert.equal(await tip.isVisible(),true,'dot tooltip');assert.deepEqual(await frenchIn(page),[]);}finally{await page.close();}}],
-  ['no French in the sources that reach the screen',async()=>{for(const file of ['dashboard/dist/index.js','dashboard/manifest.json','desktop/plugin.js'])assert.doesNotMatch(readFileSync(new URL('../../'+file,import.meta.url),'utf8'),/[àâçéèêëîïôùûœ’]/i,file);}],
 ]);

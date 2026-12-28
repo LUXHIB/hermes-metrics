@@ -97,6 +97,7 @@ def post_reserve(request: ReserveRequest):
 class PreviewRequest(BaseModel):
     days: int
     key: str = Field(max_length=300)
+    language: str = 'en'
 
 
 class FixRequest(PreviewRequest):
@@ -122,7 +123,7 @@ def _fix(call, *args):
 
 @router.post('/fix/preview')
 def post_fix_preview(request: PreviewRequest):
-    return _fix(fix.preview, period(request.days), request.key)
+    return _fix(lambda days, key, home: fix.preview(days, key, home, request.language), period(request.days), request.key)
 
 
 @router.post('/fix')

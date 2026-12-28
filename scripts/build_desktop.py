@@ -14,6 +14,7 @@ const SDK = {React, fetchJSON: (url, options) => rest(url.slice('/api/plugins/he
 """
 FOOTER = """export default {id:'hermes-metrics',name:'Usage',register(ctx) {
   rest=ctx.rest; pluginContext=ctx;
+  if (ctx.i18n) ctx.i18n.register(bundles);
   const style=document.createElement('style'); style.dataset.plugin='hermes-metrics';
   style.textContent=CSS;
   document.head.appendChild(style);

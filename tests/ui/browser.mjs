@@ -6,7 +6,7 @@ const pressed = async (page,name) => assert.equal(await page.getByRole('button',
 // The date helpers of the page, taken from its source so that any timezone and day can be checked.
 const calendar = () => {
   const source=readFileSync(new URL('../../dashboard/dist/index.js',import.meta.url),'utf8');
-  return new Function(source.slice(source.indexOf('  let zone ='),source.indexOf('  const number ='))+'return {setZone,dayKey,localTime,bucketStart};')();
+  return new Function('const pluginContext = null;'+source.slice(source.indexOf('  let zone ='),source.indexOf('  const number ='))+'return {setZone,dayKey,localTime,bucketStart};')();
 };
 const version = JSON.parse(readFileSync(new URL('../../dashboard/manifest.json',import.meta.url),'utf8')).version;
 const utc = (...parts) => Date.UTC(...parts)/1000;

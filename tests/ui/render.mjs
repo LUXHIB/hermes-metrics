@@ -22,8 +22,9 @@ function quotaFixture(server) {
 }
 // `server` is read on every request, so a test can change what the API answers while the page runs.
 // `thrown` replaces the error the page receives for a failed request (the shapes of the real fetchers).
-export async function makePage({width=1280, desktop=false, server={}, thrown=null, hostHeight=null, panel=null}={}) {
+export async function makePage({width=1280, desktop=false, server={}, thrown=null, hostHeight=null, panel=null, language='en'}={}) {
   const page=await browser.newPage({viewport:{width,height:900},locale:'en-US',timezoneId:'Europe/Paris'});
+  await page.addInitScript(lang=>{window.hmLanguage=lang;},language);
   page.setDefaultTimeout(5000);
   const errors=[], requests=[]; page.on('pageerror', e=>errors.push(String(e)));
   if(thrown) await page.addInitScript(value=>{window.hmThrown=value;},thrown);
@@ -35,7 +36,7 @@ export async function makePage({width=1280, desktop=false, server={}, thrown=nul
       if(path.endsWith('/fix/preview')) {
         const body=route.request().postDataJSON(); server.previews=(server.previews||0)+1; server.previewed=body;
         if(server.previewStatus) return route.fulfill({status:server.previewStatus,json:{detail:'error'}});
-        return route.fulfill({json:{preview:'shown-'+server.previews,title:'Usage: a fictional title',body:server.body||'First line\n\n<b>Second</b> line',assignee:'builder',board:'fictional',boards:[{slug:'default',name:'Default'},{slug:'fictional',name:'Fictional'},{slug:'side',name:'Side projects'}],card:null}});
+        return route.fulfill({json:{preview:'shown-'+server.previews,title:'Usage: a fictional title',body:server.body||'First line\n\n<b>Second</b> line',fr:{title:'Usage : un titre fictif',body:'Première ligne'},assignee:'builder',board:'fictional',boards:[{slug:'default',name:'Default'},{slug:'fictional',name:'Fictional'},{slug:'side',name:'Side projects'}],card:null}});
       }
       if(name==='fix') { const req=route.request(); server.posts ||= []; server.posts.push({method:req.method(),body:req.postDataJSON()}); if(server.fixDelay) await new Promise(resolve=>setTimeout(resolve,server.fixDelay)); if(server.fixStatus) return route.fulfill({status:server.fixStatus,json:{detail:'error'}}); return route.fulfill({json:{board:'fictional',card_id:'t_1234567890abcdef',status:'ready',created:true}}); }
       if(server.delay) await new Promise(resolve=>setTimeout(resolve,server.delay));
@@ -67,7 +68,11 @@ export async function makePage({width=1280, desktop=false, server={}, thrown=nul
         .replace("import * as sdk from '@hermes/plugin-sdk';", "const sdk = {host:{openSession:async id=>{if(window.failSession)throw Error('failed');window.openedSession=id;},navigate:window.hmNavigate}, ROUTES_AREA:'routes', SIDEBAR_NAV_AREA:'nav'};")
         .replace("import * as React from 'react';", 'const React = window.React;')
         .replace('export default {', 'const plugin = {') + `
-plugin.register({os:window.hmOs,rest: (path,options) => {window.restCalls ||= [];window.restCalls.push({path,options});return fetch('/api/plugins/hermes-metrics'+path,{...options,headers:options?.body?{'Content-Type':'application/json'}:undefined,body:options?.body?JSON.stringify(options.body):undefined}).then(async r=>{if(r.ok)return r.json();const thrown=window.hmThrown||{message:r.status+': '+await r.text()};throw Object.assign(Error(thrown.message),thrown);});},onDispose:()=>{},registerMany:items=>ReactDOM.createRoot(document.getElementById('root')).render(items.find(i=>i.id==='page').render())});`;
+const listeners=new Set();let registeredBundles={};
+window.hmSetLanguage=lang=>{window.hmLanguage=lang;listeners.forEach(fn=>fn());};
+const resolve=(source,key)=>key.split('.').reduce((value,part)=>value && typeof value==='object' && !Array.isArray(value)?value[part]:undefined,source);
+const i18n={register:b=>{registeredBundles=b;return ()=>{registeredBundles={};};},t:(key,...args)=>{let value=resolve(registeredBundles[window.hmLanguage],key);if(typeof value!=='string'&&typeof value!=='function')value=resolve(registeredBundles.en,key);return typeof value==='function'?value(...args):typeof value==='string'?value:key;},onLocaleChange:fn=>{listeners.add(fn);return ()=>listeners.delete(fn);}};
+plugin.register({i18n,os:window.hmOs,rest: (path,options) => {window.restCalls ||= [];window.restCalls.push({path,options});return fetch('/api/plugins/hermes-metrics'+path,{...options,headers:options?.body?{'Content-Type':'application/json'}:undefined,body:options?.body?JSON.stringify(options.body):undefined}).then(async r=>{if(r.ok)return r.json();const thrown=window.hmThrown||{message:r.status+': '+await r.text()};throw Object.assign(Error(thrown.message),thrown);});},onDispose:()=>{},registerMany:items=>ReactDOM.createRoot(document.getElementById('root')).render(items.find(i=>i.id==='page').render())});`;
     }
     return route.fulfill({body,contentType:path.endsWith('.js')?'text/javascript':path.endsWith('.css')?'text/css':'text/html'});
   });

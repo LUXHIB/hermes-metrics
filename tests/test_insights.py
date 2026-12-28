@@ -99,7 +99,7 @@ def test_cache_project_and_subagent_leads(tmp_path):
     assert found['cache-writes']['filter'] == {'model': 'acme-big'}
     assert found['cache-writes']['text'] == 'Saving context to the cache cost $100, 32% of the total. acme-big spends the most on it.'
     assert found['cache-reuse']['text'] == 'acme-big re-reads only 0% of its context from the cache; the rest costs more.'
-    assert found['dominant-project'] == {'id': 'dominant-project', 'key': 'dominant-project:atelier', 'text': 'atelier takes 100% of the cost: $310.', 'gain_usd': None,
+    assert {k: v for k, v in found['dominant-project'].items() if k != 'fr'} == {'id': 'dominant-project', 'key': 'dominant-project:atelier', 'text': 'atelier takes 100% of the cost: $310.', 'gain_usd': None,
                                          'action': 'Open its most expensive tasks first: this is where a change saves the most.', 'filter': {'project': 'atelier'}}
     assert found['subagents']['filter'] == {'kind': 'subagent'}
     assert found['subagents']['text'] == '1 session spent more on sub-agents than on the main agent: $200 in sub-agents.'
@@ -140,7 +140,7 @@ def test_simple_tasks_lead_comes_from_the_summary_at_response_time(tmp_path):
                                                row('acme-big', 'hard', 500), row('acme-mid', 'simple', None)]}
     found = next(x for x in insights.present(value, tasks)['leads'] if x['id'] == 'simple-on-expensive-model')
     # acme-mid is the most expensive model of the family at 60% of the cost or less (acme-close is 80%).
-    assert found == {'id': 'simple-on-expensive-model', 'key': 'simple-on-expensive-model:acme-big:simple', 'gain_usd': 20, 'filter': {'model': 'acme-big', 'level': 'simple'},
+    assert {k: v for k, v in found.items() if k not in ('fr', 'alternative')} == {'id': 'simple-on-expensive-model', 'key': 'simple-on-expensive-model:acme-big:simple', 'gain_usd': 20, 'filter': {'model': 'acme-big', 'level': 'simple'},
                      'text': '2 simple tasks ran on acme-big and cost $40.00.', 'action': 'Run this kind of task on acme-mid: the same work would cost about $20.00.'}
     cheap = {'task_columns': columns, 'tasks': [row('acme-big', 'simple', 1.5)]}
     assert not any(x['id'] == 'simple-on-expensive-model' for x in insights.present(value, cheap)['leads'])

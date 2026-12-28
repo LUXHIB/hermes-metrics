@@ -26,6 +26,13 @@ def test_desktop_bundle_inserts_its_style():
     assert result.returncode == 0, result.stderr
 
 
+def test_desktop_localization():
+    if not (ROOT / 'tests/ui/node_modules').exists():
+        pytest.skip('browser tests need `npm install` in tests/ui')
+    result = subprocess.run(['node', str(ROOT / 'tests/ui/localization.mjs')], cwd=ROOT, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_bundle_version_matches_manifest_and_plugin_yaml():
     import json
     bundle = (ROOT / 'dashboard/dist/index.js').read_text()
