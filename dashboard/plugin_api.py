@@ -34,13 +34,17 @@ def _pricing_table():
     return get_pricing_entry
 
 
-def wire(events, core, fix, context):
+def _estimate(text):
     from agent.model_metadata import estimate_tokens_rough
+    return estimate_tokens_rough(text)
+
+
+def wire(events, core, fix, context):
     from hermes_cli.config import DEFAULT_CONFIG
     events.host_home = get_hermes_home
     core._pricing_table = _pricing_table
     fix.kb, fix.profiles = kanban_db, profiles
-    context.estimate = estimate_tokens_rough
+    context.estimate = _estimate
     context.compression_defaults = DEFAULT_CONFIG.get('compression', {})
 
 
