@@ -32,6 +32,20 @@ def test_quota_cli_reserve_and_stale(tmp_path):
     assert stale['state'] == 'unknown' and stale['windows'][0]['used_percent'] is None
 
 
+def test_credits_pass_through_only_from_a_fresh_reading(tmp_path):
+    now = time.time()
+    reading = tmp_path / 'reading.json'
+    (tmp_path / 'config.yaml').write_text('plugins: {entries: {hermes-metrics: {settings: {quota_file: ' + json.dumps(str(reading)) + '}}}}')
+    window = [{'label': '5 h', 'used_percent': 100, 'resets_at': now + 3600}]
+    reading.write_text(json.dumps({'collected_at': now, 'providers': [
+        {'id': 'codex', 'status': 'ok', 'credits': True, 'windows': window},
+        {'id': 'claude', 'status': 'ok', 'windows': window},
+        {'id': 'gemini', 'status': 'unavailable', 'credits': True, 'windows': []}]}))
+    codex, claude, gemini = json.loads(subprocess.check_output([sys.executable, str(SCRIPT), '--home', str(tmp_path)], text=True))['subscriptions']
+    assert codex['credits'] and codex['state'] == 'exhausted' and not codex['mobilisable']
+    assert not claude['credits'] and not gemini['credits']
+
+
 def test_missing_quota_file_is_reported(tmp_path):
     (tmp_path / 'config.yaml').write_text('plugins: {entries: {hermes-metrics: {settings: {quota_file: /missing/quota.json}}}}')
     result = json.loads(subprocess.check_output([sys.executable, str(SCRIPT), '--home', str(tmp_path)], text=True))

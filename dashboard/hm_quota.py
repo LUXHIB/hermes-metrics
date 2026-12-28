@@ -242,7 +242,8 @@ def _calculate(home):
         if not number(at) or not 0 <= now - at <= 900:
             status = 'stale'
         sub = {'id': ident, 'name': p.get('name') or ident, 'hermes_providers': providers, 'status': status,
-               'state': 'unknown', 'mobilisable': False, 'limiting_window': None, 'reserve_percent': saved.get(ident, 10), 'windows': []}
+               'state': 'unknown', 'mobilisable': False, 'limiting_window': None, 'reserve_percent': saved.get(ident, 10), 'windows': [],
+               'credits': status == 'ok' and p.get('credits') is True}
         for raw in p.get('windows', []) if isinstance(p.get('windows'), list) else []:
             if not isinstance(raw, dict):
                 errors.append('Invalid quota window')

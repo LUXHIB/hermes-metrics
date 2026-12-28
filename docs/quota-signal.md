@@ -12,6 +12,7 @@ Usage collects nothing from providers. It reads one local JSON file named by the
                 "windows": [{"label": "Week", "used_percent": 33, "resets_at": "2027-01-02T06:00:00+00:00"}]}]}
 ```
 
+- `credits` (optional): `true` when paid credits still carry work past the plan limit.
 - `status`: `ok`, `login` or `unavailable`. An optional `_provider_collected_at` object (`{id: time}`) dates one provider separately.
 - Window length comes from `window_s` when given, else from the label: `5 h` or `Session`; `Week`, `Weekly`, `Current week`, `Semaine`; `Month`, `Monthly allowance`, `Mois` (the calendar month before the reset). `Week X`, `X week` or `Semaine X` is a window of model X only.
 - A reading older than 15 minutes is not used: no value, no spare quota.
@@ -42,6 +43,7 @@ The same JSON answers `GET /api/plugins/hermes-metrics/quota`. It is computed wh
 | `state` | `ok`, `at_risk`, `exhausted`, `unknown`, `view_only`: the worst of its all-model windows |
 | `mobilisable` | `true` only when `state` is `ok` |
 | `limiting_window` | label of the window that gives the state, `null` when `ok` |
+| `credits` | `true` when the reading is fresh and says paid credits are usable. It changes neither `state` nor `mobilisable`: spending them is the consumer's choice, never spare quota |
 | `reserve_percent` | kept free in each window; 10 unless changed |
 | `windows[]` | `label`, `scope` (model name or `null`), `resets_at` (Unix seconds), `length_s`, `used_percent`, `estimates`, `forecast_percent`, `basis`, `margin_percent`, `state`, `uncertainty[]` |
 
