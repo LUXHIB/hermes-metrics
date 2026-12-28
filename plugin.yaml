@@ -1,11 +1,12 @@
 name: hermes-metrics
 label: Usage
-version: 0.13.2
+version: 0.14.0
 requires_hermes: ">=1.1.0"
 author: Zacaria Chtatar
 description: "Where your tokens go and what they cost: per model, project, day and task."
 provides_hooks: [post_api_request]
 config_schema:
+  profiles: {type: list, default: [], label: "Also count these profiles (default is ~/.hermes)"}
   tools_medium: {type: integer, default: 15, label: "Tool calls: medium from"}
   tools_high: {type: integer, default: 60, label: "Tool calls: hard from"}
   minutes_medium: {type: integer, default: 5, label: "Active minutes: medium from"}

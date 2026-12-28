@@ -3,7 +3,7 @@ from dashboard.hm_core import complexity, extract_turns, link_kanban_session, pr
 
 
 def test_worktree_index_prefers_deepest_and_first_truthy_name(tmp_path):
-    index = hm_core.project_index(tmp_path)
+    index = hm_core.project_index(tmp_path, ['default'])
     index['worktrees'] = {'/nested': 'outer', '/nested/deep': 'inner', '/nested/deep/empty': ''}
     assert hm_core.project_name('/nested/deep/empty/child', index) == 'inner'
     assert hm_core.project_name('/nested/other', index) == 'outer'

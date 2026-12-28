@@ -2,25 +2,31 @@
 from hermes_sdk import Plugin, model
 
 try:
-    from .dashboard.hm_events import EventRecorder, root_path
+    from .dashboard.hm_events import EventRecorder, home_path
 except ImportError:
-    from dashboard.hm_events import EventRecorder, root_path
+    from dashboard.hm_events import EventRecorder, home_path
 
 plugin = Plugin()
-recorder = None
+recorders = {}
 
 
 @plugin.setup
 def setup(ctx):
-    global recorder
-    recorder = EventRecorder(root_path(ctx.services.profile_home))
-    ctx.on_cleanup(recorder.close)
+    home = home_path(ctx.services.profile_home)
+    recorder = EventRecorder(home)
+    recorders[home] = recorder
+
+    def cleanup():
+        if recorders.get(home) is recorder:
+            recorders.pop(home)
+        recorder.close()
+    ctx.on_cleanup(cleanup)
 
 
 @plugin.on(model.request.finished)
 def api(ctx, event):
     try:
-        recorder.api_call(**{k: getattr(event, k) for k in ('session_id', 'model', 'provider', 'ended_at', 'api_duration', 'finish_reason')},
+        recorders[home_path(ctx.services.profile_home)].api_call(**{k: getattr(event, k) for k in ('session_id', 'model', 'provider', 'ended_at', 'api_duration', 'finish_reason')},
                           usage=event.usage, profile=ctx.services.profile)
     except Exception:
         pass
@@ -30,7 +36,7 @@ def api(ctx, event):
 def command(ctx, args):
     try:
         import yaml
-        config = yaml.safe_load((root_path(ctx.services.profile_home) / 'config.yaml').read_text()) or {}
+        config = yaml.safe_load((home_path(ctx.services.profile_home) / 'config.yaml').read_text()) or {}
         url = (config.get('webapp') or {}).get('public_url') or 'http://127.0.0.1:9119'
         return str(url).rstrip('/') + '/usage'
     except Exception:

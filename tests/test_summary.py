@@ -6,10 +6,18 @@ from contextlib import closing
 
 import pytest
 
-from dashboard import hm_core, hm_summary as summary
+from dashboard import hm_core, hm_insights as insights, hm_summary as summary
 from dashboard.hm_events import EventRecorder
 
 SUB = 'claude-subscription-directsdk-experimental'
+
+
+def calculate(days, home):
+    return summary.calculate(days, home, summary.selected_profiles(home))
+
+
+def stored(days, home):
+    return summary.stored_summary(days, home, summary.selected_profiles(home))
 
 
 def run_sql(path, *statements):
@@ -56,7 +64,7 @@ def tasks(result):
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
     """A private root and cache, and a price table of 1 $ per million tokens ('unpriced*' models have none)."""
-    monkeypatch.setenv('HERMES_METRICS_ROOT', str(tmp_path))
+    monkeypatch.setenv('HERMES_METRICS_HOME', str(tmp_path))
     monkeypatch.setenv('HERMES_METRICS_CACHE_DIR', str(tmp_path / 'cache'))
     monkeypatch.delenv('HERMES_TIMEZONE', raising=False)
     rates = types.SimpleNamespace(**{k + '_cost_per_million': 1 for k in summary.BUCKETS})
@@ -65,9 +73,100 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(summary, 'READ_RETRY_S', 0)
 
 
+def two_profiles(tmp_path):
+    """default and other, each with its own session title, usage, sub-agent, recorded call and Kanban run."""
+    now = time.time()
+    other = tmp_path / 'profiles/other'
+    homes = {'default': tmp_path, 'other': other}
+    board = make_board(tmp_path / 'kanban.db')
+    for (name, home), count in zip(homes.items(), (10, 20)):
+        state = make_state(home / 'state.db')
+        add_session(state, name, now - 60, title=name, usage={'input_tokens': count},
+                    messages=[('user', now - 59), ('assistant', now - 58)])
+        add_session(state, name + '-sub', now - 57, source='subagent', parent_session_id=name, title=name, ended_at=now - 56)
+        recorder = EventRecorder(home)
+        recorder.api_call(model=name, profile=name, ended_at=now - 50, usage={'input_tokens': count})
+        recorder.close()
+        insert(board, 'tasks', id=name, title='card-' + name)
+        insert(board, 'task_runs', task_id=name, profile=name, status='done', started_at=now - 80, ended_at=now - 10)
+    return homes
+
+
+def count_also(home, *names):
+    (home / 'config.yaml').write_text('plugins: {entries: {hermes-metrics: {settings: {profiles: ' + json.dumps(names) + '}}}}')
+
+
+def titles(result):
+    return {t['title'] for t in tasks(result)}
+
+
+def session_titles(result):
+    return {s['title'] for s in result['sessions']}
+
+
+def run_refresh_inline(working, lock, kind, key, name, job):
+    job()
+
+
+@pytest.mark.parametrize('active', ['default', 'other'])
+def test_profile_selection_scopes_sessions_calls_and_runs(tmp_path, active):
+    homes = two_profiles(tmp_path)
+    home = homes[active]
+    result = calculate(7, home)
+    assert result['profiles'] == [active]
+    assert result['overview']['tokens']['total'] == {'default': 10, 'other': 20}[active]
+    assert titles(result) == {active, 'card-' + active}
+    assert result['calls']['models'] == [active]
+    assert session_titles(insights.calculate(7, home, summary.selected_profiles(home))) == {active}
+    count_also(home, *homes)
+    result = calculate(7, home)
+    assert result['profiles'] == ['default', 'other']
+    assert result['overview']['tokens']['total'] == 30
+    assert titles(result) == {'default', 'other', 'card-default', 'card-other'}
+    assert set(result['calls']['models']) == {'default', 'other'}
+    assert session_titles(insights.calculate(7, home, summary.selected_profiles(home))) == {'default', 'other'}
+
+
+def test_cached_payloads_of_another_selection_are_never_returned(tmp_path, monkeypatch):
+    two_profiles(tmp_path)
+    for before, after in [([], ['other']), (['other'], [])]:
+        count_also(tmp_path, *before)
+        monkeypatch.setattr(summary, 'refresh', run_refresh_inline)
+        for module in (summary, insights):
+            module.get_cached(7, tmp_path)
+        expected = {'default', *before}
+        assert titles(summary.get_cached(7, tmp_path)) == expected | {'card-' + n for n in expected}
+        assert session_titles(insights.get_cached(7, tmp_path)) == expected
+        count_also(tmp_path, *after)
+        monkeypatch.setattr(summary, 'refresh', lambda *args: None)
+        assert titles(summary.get_cached(7, tmp_path)) == set()
+        assert session_titles(insights.get_cached(7, tmp_path)) == set()
+
+
+def test_setting_change_during_a_calculation_keeps_label_and_data_together(tmp_path, monkeypatch):
+    two_profiles(tmp_path)
+    read_base = summary.read_base
+
+    def change_setting_then_read(*args):
+        count_also(tmp_path, 'other')
+        return read_base(*args)
+
+    monkeypatch.setattr(summary, 'read_base', change_setting_then_read)
+    monkeypatch.setattr(summary, 'refresh', run_refresh_inline)
+    for module in (summary, insights):
+        count_also(tmp_path)
+        assert module.get_cached(7, tmp_path)['profiles'] == ['default']
+    before = {'default': tmp_path}
+    stored = summary.stored_summary(7, tmp_path, before)[0]
+    assert stored['profiles'] == ['default'] and titles(stored) == {'default', 'card-default'}
+    assert stored['calls']['models'] == ['default']
+    stored = summary.stored_summary(7, tmp_path, before, table='insights')[0]
+    assert stored['profiles'] == ['default'] and session_titles(stored) == {'default'}
+
+
 @pytest.mark.parametrize('days', [1, 7, 30, 90])
 def test_blank_root_gives_an_empty_payload(tmp_path, days):
-    result = summary.calculate(days, tmp_path / 'nothing')
+    result = calculate(days, tmp_path / 'nothing')
     assert result['errors'] == [] and result['failure'] is None and result['warming'] is False
     assert result['models'] == result['projects'] == result['tasks'] == []
     assert result['calls'] == {'since': None, 'bucket_s': 300, 'models': [], 'points': []}
@@ -78,9 +177,9 @@ def test_blank_root_gives_an_empty_payload(tmp_path, days):
 
 def test_contract_keys_of_computed_and_cold_payloads(tmp_path):
     expected = {'contract', 'generated_at', 'warming', 'failure', 'errors', 'timezone', 'period', 'thresholds', 'overview', 'models',
-                'levels_total', 'projects', 'task_columns', 'tasks', 'calls'}
-    cold = summary.empty(7, tmp_path)
-    assert set(cold) == set(summary.calculate(7, tmp_path)) == expected
+                'levels_total', 'projects', 'task_columns', 'tasks', 'calls', 'profiles'}
+    cold = summary.empty(7, tmp_path, summary.selected_profiles(tmp_path))
+    assert set(cold) == set(calculate(7, tmp_path)) == expected
     assert cold['contract'] == '1' and cold['warming'] is True and cold['overview']['tasks'] is None
     assert cold['thresholds'] == {'tools': [15, 60], 'minutes': [5, 20], 'calls': [20, 80]}
     assert cold['task_columns'] == ['kind', 'profile', 'title', 'model', 'level', 'started_at', 'ended_at', 'running', 'active_s', 'tokens',
@@ -98,7 +197,7 @@ def test_state_only_root_chat_turns_subagents_and_cron(tmp_path):
                 usage={'input_tokens': 10}, tool_call_count=70, api_call_count=90,
                 messages=[('user', now - 900, 'CONTEXT: y\nTASK: Paint the shed. Now.'), ('assistant', now - 840)], last_activity_at=now - 840)
     add_session(state, 'job', now - 400, source='cron', usage={'input_tokens': 5}, messages=[('user', now - 399), ('assistant', now - 398)])
-    result = summary.calculate(1, tmp_path)
+    result = calculate(1, tmp_path)
     assert result['errors'] == []
     assert result['overview'] == {'tokens': {'total': 3_000_015, 'input': 3_000_015, 'output': 0, 'cache_read': 0, 'cache_write': 0},
                                   'cost_usd': pytest.approx(3.000015), 'tasks': 3}
@@ -121,7 +220,7 @@ def test_only_the_last_turn_of_a_recent_open_session_is_running(tmp_path):
     add_session(state, 'open', now - 2000, last_activity_at=now - 20,
                 messages=[('user', now - 1900), ('assistant', now - 1890), ('user', now - 30), ('assistant', now - 20)])
     add_session(state, 'idle', now - 5000, last_activity_at=now - 4000, messages=[('user', now - 4900), ('assistant', now - 4890)])
-    idle, done, live = tasks(summary.calculate(1, tmp_path))
+    idle, done, live = tasks(calculate(1, tmp_path))
     assert idle['running'] is False and done['running'] is False
     assert live['running'] is True and live['ended_at'] is None
     assert live['tokens'] is None and live['cost_usd'] is None, 'no usage row is unmeasured, not zero'
@@ -145,7 +244,8 @@ def test_default_board_and_other_boards_give_card_tasks(tmp_path):
     hidden = make_board(tmp_path / 'kanban/boards/_old/kanban.db')
     insert(hidden, 'tasks', id='z', title='Archived board')
     insert(hidden, 'task_runs', task_id='z', profile='builder', status='done', started_at=now - 40, ended_at=now - 39)
-    result = summary.calculate(7, tmp_path)
+    count_also(tmp_path, 'builder')
+    result = calculate(7, tmp_path)
     crashed, linked, running = tasks(result)
     assert result['errors'] == [] and {t['kind'] for t in (crashed, linked, running)} == {'card'}
     assert (linked['board'], linked['card_id'], linked['session_id'], linked['profile']) == ('default', 't', 's', 'builder')
@@ -167,13 +267,14 @@ def test_link_candidates_are_indexed_without_losing_matches(tmp_path, monkeypatc
     for ident, cwd, title in [('a', '/a', 'Cwd'), ('b', '/none', 'Title'), ('c', '/c', 'Both'), ('d', '/d', 'Ambiguous')]:
         insert(board, 'tasks', id=ident, title=title, workspace_path=cwd)
         insert(board, 'task_runs', task_id=ident, profile='builder', status='done', started_at=now - 100, ended_at=now - 10)
+    count_also(tmp_path, 'builder', 'other')
     seen = []
     original = hm_core.link_kanban_session
     def link(run, candidates):
         seen.append((run['title'], [s['id'] for s in candidates]))
         return original(run, candidates)
     monkeypatch.setattr(hm_core, 'link_kanban_session', link)
-    rows = {r['card_id']: r['session_id'] for r in tasks(summary.calculate(7, tmp_path))}
+    rows = {r['card_id']: r['session_id'] for r in tasks(calculate(7, tmp_path))}
     assert rows == {'a': 'cwd', 'b': 'title', 'c': 'both', 'd': None}
     assert dict(seen) == {'Cwd': ['cwd'], 'Title': ['title'], 'Both': ['both'], 'Ambiguous': ['amb1', 'amb2']}
 
@@ -182,7 +283,7 @@ def test_timezone_precedence_and_invalid_fallback(tmp_path, monkeypatch):
     monkeypatch.setenv('TZ', 'America/New_York')
     (tmp_path / 'config.yaml').write_text('timezone: Europe/London\n')
     assert summary.zone(tmp_path).key == 'Europe/London'
-    assert summary.calculate(1, tmp_path)['timezone'] == 'Europe/London'
+    assert calculate(1, tmp_path)['timezone'] == 'Europe/London'
     monkeypatch.setenv('HERMES_TIMEZONE', 'Asia/Tokyo')
     assert summary.zone(tmp_path).key == 'Asia/Tokyo'
     monkeypatch.setenv('HERMES_TIMEZONE', 'Invalid/Timezone')
@@ -207,14 +308,14 @@ def test_calls_curve_and_user_tables_of_events_db_left_untouched(tmp_path):
                     db.execute("SELECT name,sql FROM sqlite_master WHERE name IN ('approvals','waits') ORDER BY name").fetchall())
 
     before = user_data()
-    assert summary.calculate(1, tmp_path)['calls']['since'] is None, 'no calls table yet is not an error'
+    assert calculate(1, tmp_path)['calls']['since'] is None, 'no calls table yet is not an error'
     slot = (int(time.time()) // 300 - 3) * 300
     recorder = EventRecorder(tmp_path)
     for model, at, count in [('big[1m]', slot + 1, 100), ('small', slot + 2, 5), ('big', slot + 301, 7), ('old', slot - 90 * 86400, 1)]:
         recorder.api_call(model=model, profile='default', ended_at=at, usage={'input_tokens': count, 'output_tokens': 1})
     recorder.flush()
     recorder.close()
-    result = summary.calculate(1, tmp_path)
+    result = calculate(1, tmp_path)
     assert result['errors'] == []
     assert result['calls'] == {'since': slot - 90 * 86400, 'bucket_s': 300, 'models': ['big', 'small'],
                                'points': [[slot, [101, 6]], [slot + 300, [8, None]]]}
@@ -226,7 +327,7 @@ def test_unpriced_models_do_not_blank_totals(tmp_path):
     state = make_state(tmp_path / 'state.db')
     add_session(state, 'a', now - 60, usage={'input_tokens': 2_000_000})
     add_session(state, 'b', now - 50, usage={'model': 'unpriced-model', 'billing_provider': 'custom', 'input_tokens': 9})
-    result = summary.calculate(7, tmp_path)
+    result = calculate(7, tmp_path)
     assert result['overview']['cost_usd'] == 2.0 and result['overview']['tokens']['total'] == 2_000_009
     unpriced = next(m for m in result['models'] if m['model'] == 'unpriced-model')
     assert unpriced['cost_usd'] is None and unpriced['pricing_known'] is False and unpriced['billing'] == 'billed'
@@ -240,7 +341,7 @@ def test_unreadable_session_is_one_task_and_keeps_its_tokens(tmp_path, caplog):
     add_session(state, 'bad', now - 400, title='Broken', usage={'input_tokens': 1_000_000}, tool_call_count=70, api_call_count=90,
                 messages=[('user', now - 399), ('assistant', now - 398)])
     run_sql(state, "UPDATE messages SET role=CAST(x'ff' AS TEXT) WHERE session_id='bad'")
-    result = summary.calculate(7, tmp_path)
+    result = calculate(7, tmp_path)
     assert result['errors'] == ['Messages of 1 session(s) could not be read: each is shown as one task. Their tokens and costs are counted.']
     assert result['overview']['tokens']['total'] == 1_000_100
     broken = [t for t in tasks(result) if t['session_id'] == 'bad']
@@ -255,7 +356,7 @@ def test_unreadable_databases_are_reported(tmp_path):
     events = tmp_path / 'plugin-data/hermes-metrics/events.db'
     events.parent.mkdir(parents=True)
     events.write_text('not a database' * 100)
-    result = summary.calculate(7, tmp_path)
+    result = calculate(7, tmp_path)
     assert result['errors'] == ['Unreadable session database: ' + str(tmp_path / 'state.db'),
                                 'Unreadable Kanban database: ' + str(tmp_path / 'kanban.db'), 'Recorded calls unavailable']
     assert result['overview']['tokens']['total'] is None
@@ -270,7 +371,7 @@ def test_old_session_schema_without_optional_columns(tmp_path):
     insert(state, 'sessions', id='a', started_at=now - 60, source='cli')
     insert(state, 'messages', session_id='a', role='user', timestamp=now - 50)
     insert(state, 'session_model_usage', session_id='a', model='claude-test', input_tokens=4)
-    result = summary.calculate(7, tmp_path)
+    result = calculate(7, tmp_path)
     assert result['errors'] == [] and tasks(result)[0]['tokens'] is None and tasks(result)[0]['project'] == 'No folder'
     assert result['overview']['tokens']['total'] == 4 and result['models'][0]['billing'] == 'unknown'
 
@@ -281,51 +382,51 @@ def test_turns_are_cached_until_the_session_moves(tmp_path, monkeypatch):
     add_session(state, 'a', now - 60, last_activity_at=now - 40, messages=[('user', now - 59), ('assistant', now - 58)])
     add_session(state, 'sub', now - 55, source='subagent', last_activity_at=now - 40, ended_at=now - 40, messages=[('user', now - 54, 'Count the chairs.')])
     run_sql(tmp_path / 'cache/cache.db', 'CREATE TABLE turns (x)', 'CREATE TABLE turns_v2 (x)', 'CREATE TABLE kpis (x)', 'CREATE TABLE activities (x)')
-    first = summary.calculate(7, tmp_path)
+    first = calculate(7, tmp_path)
     with summary.ro(summary.cache_path(tmp_path)) as db:
         assert {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")} == {'turns_v3', 'summaries', 'insights'}
     real = summary.read_session
     monkeypatch.setattr(summary, 'read_session', lambda *a: pytest.fail('cache miss'))
-    assert summary.calculate(7, tmp_path)['tasks'] == first['tasks']
+    assert calculate(7, tmp_path)['tasks'] == first['tasks']
     seen = []
     monkeypatch.setattr(summary, 'read_session', lambda db, s: seen.append(s['id']) or real(db, s))
     run_sql(state, f"UPDATE sessions SET last_activity_at={now - 10} WHERE id='a'")
-    summary.calculate(7, tmp_path)
+    calculate(7, tmp_path)
     assert seen == ['a']
 
 
 def test_one_partial_result_never_replaces_a_complete_one_but_a_lasting_error_is_shown(tmp_path, monkeypatch):
     now = time.time()
     add_session(make_state(tmp_path / 'state.db'), 'a', now - 60, usage={'input_tokens': 4_000_000})
-    complete = summary.calculate(7, tmp_path)
+    complete = calculate(7, tmp_path)
     summary.store_summary(7, tmp_path, complete)
     monkeypatch.setattr(hm_core, '_PRICES', {})
     monkeypatch.setattr(hm_core, '_pricing_table', lambda: (_ for _ in ()).throw(ImportError('hermes_yaml')))
-    broken = summary.calculate(7, tmp_path)
+    broken = calculate(7, tmp_path)
     assert broken['errors'] == [summary.PRICING_ERROR] and broken['overview']['cost_usd'] is None
     assert broken['projects'][0]['cost_usd'] is None and broken['projects'][0]['name'] == 'No folder'
     summary.store_summary(7, tmp_path, broken)
-    kept, fresh = summary.stored_summary(7, tmp_path)
+    kept, fresh = stored(7, tmp_path)
     assert kept['overview']['cost_usd'] == 4.0 and 'held' not in kept
     assert fresh, 'otherwise every request starts the calculation again'
     summary.store_summary(7, tmp_path, broken)
-    assert summary.stored_summary(7, tmp_path)[0]['errors'] == [summary.PRICING_ERROR]
+    assert stored(7, tmp_path)[0]['errors'] == [summary.PRICING_ERROR]
     summary.store_summary(7, tmp_path, complete)
     summary.store_summary(7, tmp_path, broken)
-    assert summary.stored_summary(7, tmp_path)[0]['overview']['cost_usd'] == 4.0, 'the next passing error is dropped again'
+    assert stored(7, tmp_path)[0]['overview']['cost_usd'] == 4.0, 'the next passing error is dropped again'
     summary.store_summary(30, tmp_path, broken)
-    assert summary.stored_summary(30, tmp_path)[0]['errors'] == [summary.PRICING_ERROR], 'better than nothing'
+    assert stored(30, tmp_path)[0]['errors'] == [summary.PRICING_ERROR], 'better than nothing'
 
 
 def test_stored_summary_freshness_and_contract(tmp_path):
-    assert summary.stored_summary(7, tmp_path) == (None, False)
+    assert stored(7, tmp_path) == (None, False)
     with closing(summary.cache(tmp_path)) as db:
         db.execute('INSERT INTO summaries VALUES (7, ?, ?)', (time.time(), json.dumps({'contract': '0.7.0'})))
-        assert summary.stored_summary(7, tmp_path) == (None, False)
-        db.execute('UPDATE summaries SET data=?', (json.dumps({'contract': '1'}),))
-        assert summary.stored_summary(7, tmp_path) == ({'contract': '1'}, True)
+        assert stored(7, tmp_path) == (None, False)
+        db.execute('UPDATE summaries SET data=?', (json.dumps({'contract': '1', 'profiles': ['default']}),))
+        assert stored(7, tmp_path) == ({'contract': '1', 'profiles': ['default']}, True)
         db.execute('UPDATE summaries SET ts=?', (time.time() - 200,))
-    assert summary.stored_summary(7, tmp_path) == ({'contract': '1'}, False)
+    assert stored(7, tmp_path) == ({'contract': '1', 'profiles': ['default']}, False)
 
 
 def test_readonly_connection_rejects_writes(tmp_path):

@@ -40,18 +40,19 @@ def add(total, amount):
     return summary.total_cost((total, amount))
 
 
-def empty(days, root=None):
-    now, tz = time.time(), summary.zone(root or summary.root_path())
-    return {'contract': summary.CONTRACT, 'timezone': tz.key,
+def empty(days, home, selected):
+    now, tz = time.time(), summary.zone(home)
+    return {'contract': summary.CONTRACT, 'profiles': list(selected), 'timezone': tz.key,
             'period': {'days': days, 'start': summary.period_start(days, now, tz), 'end': now}, 'generated_at': now,
             'warming': True, 'failure': None, 'errors': [],
             'facts': {'columns': COLUMNS[:], 'models': [], 'projects': [], 'rows': []}, 'sessions': [], 'leads': []}
 
 
-def read_usage(root, since, now, errors):
+def read_usage(selected, since, now, errors):
     """({(base, id): session}, [((base, id), usage row)]) of the sessions started since `since`."""
     sessions, usage = {}, []
-    for path in [root / 'state.db'] + sorted((root / 'profiles').glob('*/state.db')):
+    for profile, home in selected.items():
+        path = home / 'state.db'
         if not path.exists():
             continue
         try:
@@ -60,7 +61,6 @@ def read_usage(root, since, now, errors):
             logger.exception('hermes-metrics: cannot read %s', path)
             errors.append('Unreadable session database: ' + str(path))
             continue
-        profile = 'default' if path.parent == root else path.parent.name
         sessions.update({(str(path), s['id']): dict(s, profile=profile) for s in rows})
         usage += [((str(path), u['session_id']), u) for u in uses]
     return sessions, usage
@@ -173,18 +173,18 @@ def cheaper_models(models, routes):
     return result
 
 
-def calculate(days, root=None):
+def calculate(days, home, selected):
     """The payload without the lead that needs the tasks of the summary; present() completes it."""
-    root = Path(root or summary.root_path())
-    result = empty(days, root)
+    home = Path(home)
+    result = empty(days, home, selected)
     result['warming'] = False
     start, now = result['period']['start'], result['period']['end']
-    zone = summary.zone(root)
+    zone = summary.zone(home)
     first_day = dt.datetime.fromtimestamp(now, zone).date() - dt.timedelta(days=370)
     since = dt.datetime.combine(first_day, dt.time(), zone).timestamp()
     core.PRICING_ERRORS.clear()
-    sessions, usage = read_usage(root, since, now, result['errors'])
-    project_of = core.session_project_resolver(sessions, core.project_index(root))
+    sessions, usage = read_usage(selected, since, now, result['errors'])
+    project_of = core.session_project_resolver(sessions, core.project_index(summary.root_of(home), list(selected)))
 
     model_ids, project_ids, buckets, counted, routes = {}, {}, {}, set(), {}
     models, projects, spent = {}, {}, {}
@@ -267,14 +267,16 @@ def present(value, tasks):
     return result
 
 
-def get_cached(days):
-    root = summary.root_path()
-    key = (str(root), str(summary.cache_path(root)), days)
-    cached, fresh = summary.stored_summary(days, root, table='insights')
+def get_cached(days, home=None, selected=None):
+    """A request passes neither; a caller that already read the selection passes its snapshot."""
+    home = Path(home or summary.home_path())
+    selected = summary.selected_profiles(home) if selected is None else selected
+    key = (str(home), str(summary.cache_path(home)), days, tuple(selected))
+    cached, fresh = summary.stored_summary(days, home, selected, table='insights')
     if not fresh:
         summary.refresh(WORKING, LOCK, 'insights', key, 'metrics-insights',
-                        lambda: summary.store_summary(days, root, calculate(days, root), table='insights'))
+                        lambda: summary.store_summary(days, home, calculate(days, home, selected), table='insights'))
     # This also starts the summary calculation when needed: one lead comes from its tasks.
-    tasks = summary.get_cached(days)
-    value = dict(cached, warming=not fresh or tasks['warming']) if cached else empty(days, root)
+    tasks = summary.get_cached(days, home, selected)
+    value = dict(cached, warming=not fresh or tasks['warming']) if cached else empty(days, home, selected)
     return summary.response(present(value, tasks), 'insights', key, LOCK)

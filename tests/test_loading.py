@@ -11,7 +11,7 @@ from dashboard import hm_summary as summary, hm_insights as insights
 
 @pytest.fixture(autouse=True)
 def isolated(tmp_path, monkeypatch):
-    monkeypatch.setenv('HERMES_METRICS_ROOT', str(tmp_path))
+    monkeypatch.setenv('HERMES_METRICS_HOME', str(tmp_path))
     monkeypatch.setenv('HERMES_METRICS_CACHE_DIR', str(tmp_path / 'cache'))
 
 
@@ -41,7 +41,7 @@ def join(threads):
 
 @pytest.mark.parametrize('path', ['plugin.yaml', 'dashboard/manifest.json', 'dashboard/dist/index.js', 'desktop/plugin.js'])
 def test_release_version(path):
-    assert '0.13.2' in (Path(__file__).resolve().parents[1] / path).read_text()
+    assert '0.14.0' in (Path(__file__).resolve().parents[1] / path).read_text()
 
 
 @pytest.mark.parametrize('module,kind', [(summary, 'summary'), (insights, 'insights')])
@@ -59,9 +59,9 @@ def test_failure_retry_and_success(tmp_path, monkeypatch, threads, module, kind)
     assert failed['warming'] and failed['failure'] == 'The calculation failed (RuntimeError: test failure). Retrying automatically.'
     assert failed['failure'] in failed['errors']
     assert len(calls) == 1
-    key = (str(tmp_path), str(tmp_path / 'cache' / 'cache.db'), 1)
+    key = (str(tmp_path), str(tmp_path / 'cache' / 'cache.db'), 1, ('default',))
     summary.FAILURES[(kind, key)] = (time.time() - summary.RETRY_S - 1, failed['failure'])
-    value = module.empty(1, tmp_path) if kind == 'summary' else module.empty(1)
+    value = module.empty(1, tmp_path, {'default': tmp_path})
     value['warming'] = False
     monkeypatch.setattr(module, 'calculate', lambda *args: value)
     module.get_cached(1)
@@ -82,10 +82,10 @@ def test_summary_periods_start_independently(monkeypatch, threads):
     entered = {n: threading.Event() for n in (1, 90)}
     release = threading.Event()
 
-    def calc(days, root):
+    def calc(days, home, selected):
         entered[days].set()
         release.wait(5)
-        return summary.empty(days, root)
+        return summary.empty(days, home, selected)
 
     monkeypatch.setattr(summary, 'calculate', calc)
     try:

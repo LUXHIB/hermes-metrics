@@ -16,10 +16,10 @@ from zoneinfo import ZoneInfo
 
 try:
     from . import hm_core
-    from .hm_events import root_path
+    from .hm_events import home_path, profile_name, root_of
 except ImportError:
     import hm_core
-    from hm_events import root_path
+    from hm_events import home_path, profile_name, root_of
 
 CONTRACT = '1'
 BUCKETS = hm_core.BUCKETS
@@ -83,8 +83,8 @@ def log_cache_error(error):
     logger.exception('hermes-metrics: cannot read cache')
 
 
-def cache_path(root):
-    return Path(os.getenv('HERMES_METRICS_CACHE_DIR') or Path(root) / 'plugin-data/hermes-metrics') / 'cache.db'
+def cache_path(home):
+    return Path(os.getenv('HERMES_METRICS_CACHE_DIR') or Path(home) / 'plugin-data/hermes-metrics') / 'cache.db'
 
 
 def ro(path):
@@ -92,9 +92,9 @@ def ro(path):
     return contextlib.closing(hm_core.open_ro(path))
 
 
-def cache(root):
+def cache(home):
     """A cache connection; the caller closes it. Autocommit: an open transaction would lock out the other periods."""
-    path = cache_path(root)
+    path = cache_path(home)
     path.parent.mkdir(parents=True, exist_ok=True)
     db = sqlite3.connect(path, timeout=30, isolation_level=None)
     try:
@@ -121,14 +121,14 @@ def cache(root):
     return db
 
 
-def read_config(root):
+def read_config(home):
     import yaml
-    return yaml.safe_load((Path(root) / 'config.yaml').read_text()) or {}
+    return yaml.safe_load((Path(home) / 'config.yaml').read_text()) or {}
 
 
-def zone(root):
+def zone(home):
     try:
-        configured = read_config(root).get('timezone')
+        configured = read_config(home).get('timezone')
     except Exception:
         configured = None
     try:
@@ -145,11 +145,29 @@ def zone(root):
     return ZoneInfo('UTC')
 
 
-def thresholds(root):
+def settings(home):
     try:
-        values = read_config(root)['plugins']['entries']['hermes-metrics']['settings']
+        values = read_config(home)['plugins']['entries']['hermes-metrics']['settings']
+        return values if isinstance(values, dict) else {}
     except Exception:
-        values = {}
+        return {}
+
+
+def selected_profiles(home):
+    home = Path(home)
+    root = root_of(home)
+    selected = {profile_name(home): home}
+    chosen = settings(home).get('profiles', [])
+    for name in chosen if isinstance(chosen, list) else []:
+        if isinstance(name, str) and re.fullmatch(r'[a-z0-9][a-z0-9_-]*', name):
+            path = root if name == 'default' else root / 'profiles' / name
+            if path.is_dir():
+                selected[name] = path
+    return dict(sorted(selected.items()))
+
+
+def thresholds(home):
+    values = settings(home)
     result = {}
     for key, defaults in hm_core.DEFAULT_THRESHOLDS.items():
         pair = []
@@ -175,11 +193,11 @@ def period_start(days, now, tz):
     return start - (start + dt.datetime.fromtimestamp(start, tz).utcoffset().total_seconds()) % 3600
 
 
-def empty(days, root):
+def empty(days, home, selected):
     now = time.time()
-    tz = zone(root)
-    return {'contract': CONTRACT, 'generated_at': now, 'warming': True, 'failure': None, 'errors': [], 'timezone': tz.key,
-            'period': {'days': days, 'start': period_start(days, now, tz), 'end': now}, 'thresholds': thresholds(root),
+    tz = zone(home)
+    return {'contract': CONTRACT, 'profiles': list(selected), 'generated_at': now, 'warming': True, 'failure': None, 'errors': [], 'timezone': tz.key,
+            'period': {'days': days, 'start': period_start(days, now, tz), 'end': now}, 'thresholds': thresholds(home),
             'overview': {'tokens': dict.fromkeys(('total',) + BUCKETS), 'cost_usd': None, 'tasks': None},
             'models': [], 'levels_total': dict.fromkeys(hm_core.LEVELS), 'projects': [],
             'task_columns': TASK_COLUMNS[:], 'tasks': [], 'calls': no_calls()}
@@ -264,20 +282,24 @@ def session_details(c, sessions):
     return found
 
 
-def recorded_calls(root, start, end):
+def recorded_calls(selected, start, end):
     """Tokens per model in 5-minute buckets, from the exact call times in events.db."""
     result = no_calls()
-    events = Path(root) / 'plugin-data/hermes-metrics/events.db'
-    if not events.exists():
-        return result
     buckets = collections.defaultdict(collections.Counter)
-    with ro(events) as db:
-        if not hm_core.columns(db, 'calls'):
-            return result
-        result['since'] = db.execute('SELECT min(ts) FROM calls').fetchone()[0]
-        for row in db.execute('SELECT ts,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens FROM calls WHERE ts>=? AND ts<?', (start, end)):
-            stamp = math.floor(row['ts'] / CALL_BUCKET_S) * CALL_BUCKET_S
-            buckets[stamp][model_name(row['model'])] += sum(row[k + '_tokens'] or 0 for k in BUCKETS)
+    placeholders = ','.join('?' for _ in selected)
+    for home in selected.values():
+        events = home / 'plugin-data/hermes-metrics/events.db'
+        if not events.exists():
+            continue
+        with ro(events) as db:
+            if not hm_core.columns(db, 'calls'):
+                continue
+            since = db.execute(f'SELECT min(ts) FROM calls WHERE profile IN ({placeholders})', tuple(selected)).fetchone()[0]
+            if since is not None:
+                result['since'] = min(result['since'], since) if result['since'] is not None else since
+            for row in db.execute(f'SELECT ts,model,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens FROM calls WHERE ts>=? AND ts<? AND profile IN ({placeholders})', (start, end, *selected)):
+                stamp = math.floor(row['ts'] / CALL_BUCKET_S) * CALL_BUCKET_S
+                buckets[stamp][model_name(row['model'])] += sum(row[k + '_tokens'] or 0 for k in BUCKETS)
     totals = sum(buckets.values(), collections.Counter())
     models = sorted({m for row in buckets.values() for m in row}, key=lambda m: (-totals[m], m))
     result.update(models=models, points=[[t, [buckets[t].get(m) for m in models]] for t in sorted(buckets)])
@@ -290,19 +312,19 @@ def total_cost(amounts):
     return sum(priced) if priced else None
 
 
-def calculate(days, root=None):
-    root = Path(root or root_path())
-    result = empty(days, root)
+def calculate(days, home, selected):
+    """`selected` is the one selected_profiles() snapshot of this calculation: data and label come from it."""
+    home = Path(home)
+    result = empty(days, home, selected)
     result['warming'] = False
     now, start = result['period']['end'], result['period']['start']
     limits, errors = result['thresholds'], result['errors']
     hm_core.PRICING_ERRORS.clear()
-    index = hm_core.project_index(root)
+    index = hm_core.project_index(root_of(home), list(selected))
 
-    states = [p for p in [root / 'state.db'] + sorted((root / 'profiles').glob('*/state.db')) if p.exists()]
+    states = [(name, home / 'state.db') for name, home in selected.items() if (home / 'state.db').exists()]
     sessions, usage, readable = {}, [], 0
-    for path in states:
-        profile = 'default' if path.parent == root else path.parent.name
+    for profile, path in states:
         try:
             rows, uses = read_base(path, now - HISTORY_S, now)
         except Exception:
@@ -375,7 +397,7 @@ def calculate(days, root=None):
     wanted = [(s['_path'], s) for s in period.values() if s.get('source') not in ('kanban', 'cron')]
     details = {}
     if wanted:
-        with contextlib.closing(cache(root)) as c:
+        with contextlib.closing(cache(home)) as c:
             details = session_details(c, wanted)
     unreadable = len(wanted) - len(details)
     if unreadable:
@@ -424,13 +446,13 @@ def calculate(days, root=None):
                 by_cwd[(s['profile'], s['cwd'])].append(s)
             if s.get('title'):
                 by_title[(s['profile'], s['title'])].append(s)
-    for board, path in hm_core.kanban_boards(root):
+    for board, path in hm_core.kanban_boards(root_of(home)):
         try:
             with ro(path) as db:
                 project_id = 't.project_id' if 'project_id' in hm_core.columns(db, 'tasks') else 'NULL'
                 runs = [dict(r) for r in db.execute(
                     f'SELECT r.task_id, r.profile, r.status, r.outcome, r.started_at, r.ended_at, t.title, t.workspace_path, {project_id} AS project_id '
-                    'FROM task_runs r JOIN tasks t ON t.id=r.task_id WHERE r.started_at>=? AND r.started_at<?', (start, now))]
+                    f"FROM task_runs r JOIN tasks t ON t.id=r.task_id WHERE r.started_at>=? AND r.started_at<? AND r.profile IN ({','.join('?' for _ in selected)})", (start, now, *selected))]
         except Exception:
             logger.exception('hermes-metrics: cannot read %s', path)
             errors.append('Unreadable Kanban database: ' + str(path))
@@ -489,7 +511,7 @@ def calculate(days, root=None):
         'cost_usd': total_cost(x for m in models.values() for x in m['costs']),
         'tasks': len(tasks)}
     try:
-        result['calls'] = recorded_calls(root, start, now)
+        result['calls'] = recorded_calls(selected, start, now)
     except Exception:
         logger.exception('hermes-metrics: cannot read recorded calls')
         errors.append('Recorded calls unavailable')
@@ -498,16 +520,16 @@ def calculate(days, root=None):
     return result
 
 
-def stored_summary(days, root, table='summaries'):
+def stored_summary(days, home, selected, table='summaries'):
     """(last stored payload of this period or None, whether it is still fresh)."""
     try:
-        path = cache_path(root)
+        path = cache_path(home)
         if path.exists():
             with ro(path) as c:
                 row = c.execute(f'SELECT ts,data FROM {table} WHERE days=?', (days,)).fetchone()
             if row:
                 value = json.loads(row[1])
-                if value.get('contract') == CONTRACT:
+                if value.get('contract') == CONTRACT and value.get('profiles') == list(selected):
                     value.pop('held', None)
                     return value, time.time() - row[0] <= STALE_S
     except Exception as error:
@@ -515,23 +537,25 @@ def stored_summary(days, root, table='summaries'):
     return None, False
 
 
-def store_summary(days, root, value, table='summaries'):
+def store_summary(days, home, value, table='summaries'):
     """Store a payload. The first partial one after a complete one is dropped, in case the error is passing."""
-    with contextlib.closing(cache(root)) as c:
+    with contextlib.closing(cache(home)) as c:
         if value['errors']:
             row = c.execute(f'SELECT data FROM {table} WHERE days=?', (days,)).fetchone()
             old = json.loads(row[0]) if row else {}
-            if old.get('contract') == CONTRACT and not old.get('errors') and not old.get('held'):
+            if old.get('contract') == CONTRACT and old.get('profiles') == value.get('profiles') and not old.get('errors') and not old.get('held'):
                 # Stamped as fresh, so that a lasting error is retried after STALE_S and not on every request.
                 value = dict(old, held=True)
         c.execute(f'INSERT OR REPLACE INTO {table} VALUES(?,?,?)', (days, time.time(), json.dumps(value)))
 
 
-def get_cached(days):
-    root = root_path()
-    key = (str(root), str(cache_path(root)), days)
-    cached, fresh = stored_summary(days, root)
+def get_cached(days, home=None, selected=None):
+    """A request passes neither; a caller that already read the selection passes its snapshot."""
+    home = Path(home or home_path())
+    selected = selected_profiles(home) if selected is None else selected
+    key = (str(home), str(cache_path(home)), days, tuple(selected))
+    cached, fresh = stored_summary(days, home, selected)
     if not fresh:
-        refresh(WORKING, LOCK, 'summary', key, 'metrics-summary', lambda: store_summary(days, root, calculate(days, root)))
-    value = dict(cached, warming=not fresh) if cached else empty(days, root)
+        refresh(WORKING, LOCK, 'summary', key, 'metrics-summary', lambda: store_summary(days, home, calculate(days, home, selected)))
+    value = dict(cached, warming=not fresh) if cached else empty(days, home, selected)
     return response(value, 'summary', key, LOCK)

@@ -10,18 +10,23 @@ from collections.abc import Mapping
 host_home = None
 
 
-def root_path(home=None):
-    """The Hermes root: it holds the default profile's databases and every named profile's."""
-    explicit = os.getenv('HERMES_METRICS_ROOT')
-    if explicit:
-        return Path(explicit).expanduser()
-    home = Path(home or host_home())
+def home_path(home=None):
+    return Path(os.getenv('HERMES_METRICS_HOME') or home or host_home()).expanduser()
+
+
+def profile_name(home):
+    home = Path(home)
+    return home.name if home.parent.name == 'profiles' else 'default'
+
+
+def root_of(home):
+    home = Path(home)
     return home.parent.parent if home.parent.name == 'profiles' else home
 
 
 class EventRecorder:
-    def __init__(self, root):
-        self.path = Path(root) / 'plugin-data' / 'hermes-metrics' / 'events.db'
+    def __init__(self, home):
+        self.path = Path(home) / 'plugin-data' / 'hermes-metrics' / 'events.db'
         self.queue = queue.Queue(maxsize=4096)
         self.thread = threading.Thread(target=self._worker, daemon=True, name='hermes-metrics-writer')
         self.thread.start()

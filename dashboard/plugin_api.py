@@ -7,7 +7,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from hermes_constants import get_hermes_home
 from hermes_cli import kanban_db, profiles
-from hermes_cli.kanban_db_connect import connect_closing
 
 # Hermes remounts this file but does not evict the helper modules' plain names.
 # Evict only helpers loaded from this plugin, never similarly named modules elsewhere.
@@ -36,7 +35,7 @@ def _pricing_table():
 def wire(events, core, fix):
     events.host_home = get_hermes_home
     core._pricing_table = _pricing_table
-    fix.kb, fix.profiles, fix.connect_closing = kanban_db, profiles, connect_closing
+    fix.kb, fix.profiles = kanban_db, profiles
 
 
 wire(events, core, fix)
@@ -58,7 +57,7 @@ def get_summary(days: int = 7):
 @router.get('/insights')
 def get_insights(days: int = 7):
     result = dict(insights.get_cached(period(days)))
-    result['fix'] = fix.state(aggregation.root_path())
+    result['fix'] = fix.state(aggregation.home_path())
     return JSONResponse(result)
 
 
@@ -74,7 +73,7 @@ class FixRequest(PreviewRequest):
 
 def _fix(call, *args):
     try:
-        return call(*args, aggregation.root_path())
+        return call(*args, aggregation.home_path())
     except fix.NotFound:
         raise HTTPException(status_code=404, detail='Finding not found')
     except fix.Expired:

@@ -155,7 +155,7 @@ def _inside(path, folder):
     return path == folder or path.startswith(folder.rstrip(os.sep) + os.sep)
 
 
-def project_index(root):
+def project_index(root, profiles):
     """Everything project_name() needs, read once per calculation from projects.db and all boards."""
     root = Path(root)
     index = {'root': str(root), 'names': [], 'by_id': {}, 'folders': [], 'segments': {}, 'cards': {}, 'worktrees': {}, 'memo': {}}
@@ -197,7 +197,7 @@ def project_index(root):
             with closing(open_ro(path)) as db:
                 present = columns(db, 'tasks')
                 wanted = [c if c in present else 'NULL' for c in ('workspace_path', 'project_id', 'workspace_kind')]
-                for workspace, project_id, kind in db.execute(f"SELECT {','.join(wanted)} FROM tasks"):
+                for workspace, project_id, kind in db.execute(f"SELECT {','.join('t.' + c if c != 'NULL' else c for c in wanted)} FROM tasks t WHERE EXISTS (SELECT 1 FROM task_runs r WHERE r.task_id=t.id AND r.profile IN ({','.join('?' for _ in profiles)}))", tuple(profiles)):
                     if not workspace:
                         continue
                     if project_id in index['by_id']:

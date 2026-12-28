@@ -22,5 +22,5 @@ def isolate_kanban_environment(tmp_path, monkeypatch):
         if key.startswith('HERMES_KANBAN_'):
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv('HERMES_KANBAN_HOME', str(tmp_path))
-    monkeypatch.setenv('HERMES_METRICS_ROOT', str(tmp_path))
+    monkeypatch.setenv('HERMES_METRICS_HOME', str(tmp_path))
     monkeypatch.setenv('HERMES_METRICS_CACHE_DIR', str(tmp_path / 'cache'))

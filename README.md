@@ -7,7 +7,7 @@
 **Know where every token goes, and what it costs.**
 Tokens and API-equivalent cost per model, project, day and task, inside [Hermes Agent](https://hermes-agent.nousresearch.com/docs).
 
-![version](https://img.shields.io/badge/version-0.13.2-ffe6cb?labelColor=041c1c)
+![version](https://img.shields.io/badge/version-0.14.0-ffe6cb?labelColor=041c1c)
 ![Hermes plugin](https://img.shields.io/badge/Hermes-plugin-ffe6cb?labelColor=041c1c)
 ![licence](https://img.shields.io/badge/licence-MIT-ffe6cb?labelColor=041c1c)
 
@@ -23,7 +23,7 @@ Requires Hermes 1.1.0 or newer.
 hermes plugins install Zacaria/hermes-metrics --enable
 ```
 
-Then open the **Usage** tab in the web dashboard or the desktop app, or run `/usage-dashboard`. It works on any Hermes install, with the history you already have: it reads your Hermes databases read-only and needs no other plugin ([what it reads, writes and calls](#what-usage-reads-writes-and-calls)). It follows the Hermes theme and time zone. When Pilotage is installed with its request form on, its button also appears on the Usage page.
+Then open the **Usage** tab in the web dashboard or the desktop app, or run `/usage-dashboard`. It works on any Hermes install, with the history you already have: it reads the databases of the active profile read-only and needs no other plugin ([what it reads, writes and calls](#what-usage-reads-writes-and-calls)). It follows the Hermes theme and time zone. When Pilotage is installed with its request form on, its button also appears on the Usage page.
 
 In the desktop app, a bookmark or link ending in `/?usage` opens Usage directly, including on a cold start.
 
@@ -63,21 +63,34 @@ The **Calendar** shows a year at a glance, one square per day. Click a day to se
 
 ## Several profiles
 
-One installed copy shows the history of every Hermes profile. Install the plugin in the other profiles too if you want the exact time of their model calls, used by the five-minute token curve: `hermes -p <profile> plugins install Zacaria/hermes-metrics --enable`.
+Usage counts the **active profile** only: its history, its recorded calls, its Kanban runs, its settings. To add other profiles, name them in the `profiles` setting of the active profile, in Hermes's plugin settings, with `hermes plugins config hermes-metrics`, or in its `config.yaml`:
+
+```yaml
+plugins:
+  entries:
+    hermes-metrics:
+      settings:
+        profiles: [default, builder]   # default is the profile in ~/.hermes; empty by default
+```
+
+The list is empty by default. A profile that is not named is not read. Changing the list recalculates the page; nothing is deleted.
+
+Each profile records the exact time of its own model calls, used by the five-minute token curve, when the plugin is installed there: `hermes -p <profile> plugins install Zacaria/hermes-metrics --enable`.
 
 ## What Usage reads, writes and calls
 
-- **Reads**, always read-only:
-  - the session database (`state.db`) of every Hermes profile: titles, folders, models and token counts, the role and time of each message, and the first message given to a sub-agent, to name it;
-  - every Kanban board (`kanban.db`): card titles, folders and runs;
-  - the project list (`projects.db`), and the names in the folders that hold your projects, to recognise links to them;
-  - `config.yaml`: time zone, the plugin's settings and the web app's address.
-- **Writes**, in `plugin-data/hermes-metrics/` under the Hermes root, shared by all profiles:
+- **Reads**, always read-only, for the active profile and the ones named in `profiles`:
+  - the session database (`state.db`): titles, folders, models and token counts, the role and time of each message, and the first message given to a sub-agent, to name it;
+  - the recorded calls (`events.db`), only the rows of those profiles;
+  - the runs of those profiles on every Kanban board (`kanban.db`, shared by all profiles): card titles, folders and runs. Fix me also reads the ids and status of the cards Usage created;
+  - the project list (`projects.db`, shared by all profiles), and the names in the folders that hold your projects, to recognise links to them;
+  - the active profile's `config.yaml`: time zone, the plugin's settings and the web app's address.
+- **Writes**, in the active profile's `plugin-data/hermes-metrics/`:
   - `events.db`: one row per model call, recorded by the `post_api_request` hook from installation onward (time, duration, session, profile, model, provider, token counts, finish reason), never a prompt or an answer;
   - `cache.db`: the results shown on the page, task titles included. Safe to delete.
-- **Creates one Kanban card** when you click **Send** in **Fix me**, and nothing before. The page remembers the board you chose in the browser's local storage.
+- **Creates one Kanban card** when you click **Send** in **Fix me**, and nothing before. **Send puts the previewed title and text on the board you choose, session details included (task titles, costs, ids); the worker assigned to the card can read them.** Usage creates it with the `hermes kanban create` command, without a shell, and never writes to a database of Hermes itself. The page remembers the board you chose in the browser's local storage.
 - **Calls**: Usage makes no network request of its own and sends your usage nowhere. To price a model, it asks Hermes, which may download a public price list (models.dev or OpenRouter). For a model Hermes has no price for, Hermes may also ask the provider recorded with the session for its model list, with the key you gave Hermes for it.
-- **Runs in the background**: one thread writes the recorded calls. Others calculate the figures when the page asks for them, reading up to eight sessions at a time. No scheduled job, no other process.
+- **Runs in the background**: one thread writes the recorded calls. Others calculate the figures when the page asks for them, reading up to eight sessions at a time. The one other process is the `hermes kanban create` of Send. No scheduled job.
 
 ## License
 

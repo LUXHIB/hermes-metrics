@@ -21,24 +21,23 @@ def test_observer_records_calls_without_message_text(tmp_path):
         assert {x[0] for x in db.execute("select name from sqlite_master where type='table'")} == {'calls'}
 
 
-def test_sdk_profiles_share_root_and_record_profiles(tmp_path, monkeypatch):
+def test_sdk_profiles_record_separately(tmp_path, monkeypatch):
     from hermes_sdk import model
     from hermes_sdk.testing import FakeServices, TestHost
-    monkeypatch.delenv('HERMES_METRICS_ROOT', raising=False)
+    monkeypatch.delenv('HERMES_METRICS_HOME', raising=False)
     path = Path(__file__).resolve().parents[1] / '__init__.py'
     spec = importlib.util.spec_from_file_location('metrics_plugin', path, submodule_search_locations=[str(path.parent)])
     module = importlib.util.module_from_spec(spec)
     monkeypatch.setitem(sys.modules, spec.name, module)
     spec.loader.exec_module(module)
-    assert hm_events.root_path(tmp_path) == hm_events.root_path(tmp_path / 'profiles/builder') == tmp_path
-    for profile, home in [('default', tmp_path), ('builder', tmp_path / 'profiles/builder')]:
-        with TestHost(module.plugin, services=FakeServices(profile_home=home, profile=profile)) as host:
-            host.fire_hook(model.request.finished, {'session_id': profile, 'model': 'm', 'provider': 'p', 'api_call_count': 1, 'started_at': 1, 'ended_at': 2, 'api_duration': 1, 'message_count': 0, 'assistant_message': {'role': 'assistant'}, 'assistant_content_chars': 0, 'assistant_tool_call_count': 0, 'usage': {'input_tokens': 2}})
-            recorder = module.recorder
-        assert not recorder.thread.is_alive()
-    with sqlite3.connect(tmp_path / 'plugin-data/hermes-metrics/events.db') as db:
-        assert dict(db.execute('select session_id,profile from calls')) == {'default': 'default', 'builder': 'builder'}
-        assert db.execute('select sum(input_tokens) from calls').fetchone() == (4,)
+    homes = [('default', tmp_path), ('builder', tmp_path / 'profiles/builder')]
+    with TestHost(module.plugin, services=FakeServices(profile_home=homes[0][1], profile=homes[0][0])) as first:
+        with TestHost(module.plugin, services=FakeServices(profile_home=homes[1][1], profile=homes[1][0])) as second:
+            for host, (profile, home) in zip((first, second), homes):
+                host.fire_hook(model.request.finished, {'session_id': profile, 'model': 'm', 'provider': 'p', 'api_call_count': 1, 'started_at': 1, 'ended_at': 2, 'api_duration': 1, 'message_count': 0, 'assistant_message': {'role': 'assistant'}, 'assistant_content_chars': 0, 'assistant_tool_call_count': 0, 'usage': {'input_tokens': 2}})
+    for profile, home in homes:
+        with sqlite3.connect(home / 'plugin-data/hermes-metrics/events.db') as db:
+            assert db.execute('select session_id,profile,input_tokens from calls').fetchall() == [(profile, profile, 2)]
 
 
 def test_bad_payloads_do_not_raise(tmp_path):
@@ -52,14 +51,13 @@ def test_bad_payloads_do_not_raise(tmp_path):
         assert db.execute('select count(*) from calls').fetchone() == (0,)
 
 
-def test_root_path_prefers_explicit_root_then_hermes_root(tmp_path, monkeypatch):
-    monkeypatch.delenv('HERMES_METRICS_ROOT', raising=False)
-    monkeypatch.setattr(hm_events, 'host_home', lambda: tmp_path)
-    assert hm_events.root_path() == tmp_path
+def test_home_path_and_shared_root(tmp_path, monkeypatch):
+    monkeypatch.delenv('HERMES_METRICS_HOME', raising=False)
     monkeypatch.setattr(hm_events, 'host_home', lambda: tmp_path / 'profiles/builder')
-    assert hm_events.root_path() == tmp_path
-    monkeypatch.setenv('HERMES_METRICS_ROOT', str(tmp_path / 'other'))
-    assert hm_events.root_path() == tmp_path / 'other'
+    assert hm_events.home_path() == tmp_path / 'profiles/builder'
+    assert hm_events.root_of(hm_events.home_path()) == tmp_path
+    monkeypatch.setenv('HERMES_METRICS_HOME', str(tmp_path / 'other'))
+    assert hm_events.home_path() == tmp_path / 'other'
 
 
 def test_recorder_preserves_existing_approvals_and_waits(tmp_path):
@@ -83,7 +81,7 @@ def test_recorder_preserves_existing_approvals_and_waits(tmp_path):
 
 
 def test_registration_exposes_only_api_hook_and_english_usage_url(tmp_path, monkeypatch):
-    monkeypatch.setenv('HERMES_METRICS_ROOT', str(tmp_path))
+    monkeypatch.setenv('HERMES_METRICS_HOME', str(tmp_path))
     (tmp_path / 'config.yaml').write_text('webapp:\n  public_url: https://example.test/\n')
     path = Path(__file__).resolve().parents[1] / '__init__.py'
     spec = importlib.util.spec_from_file_location('metrics_plugin', path, submodule_search_locations=[str(path.parent)])

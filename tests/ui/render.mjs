@@ -14,7 +14,7 @@ const files = {'/':'tests/ui/harness.html','/index.js':'dashboard/dist/index.js'
 export const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || (existsSync(systemChromium) ? systemChromium : undefined),headless:true,args:['--no-sandbox']});
 // `server` is read on every request, so a test can change what the API answers while the page runs.
 // `thrown` replaces the error the page receives for a failed request (the shapes of the real fetchers).
-export async function makePage({width=1280, desktop=false, server={}, thrown=null, hostHeight=null}={}) {
+export async function makePage({width=1280, desktop=false, server={}, thrown=null, hostHeight=null, panel=null}={}) {
   const page=await browser.newPage({viewport:{width,height:900},locale:'en-US',timezoneId:'Europe/Paris'});
   page.setDefaultTimeout(5000);
   const errors=[], requests=[]; page.on('pageerror', e=>errors.push(String(e)));
@@ -43,6 +43,8 @@ export async function makePage({width=1280, desktop=false, server={}, thrown=nul
     let file=files[path]; if(!file) return route.fulfill({status:404});
     let body=readFileSync(file.startsWith('/') ? file : new URL(file,root));
     if(path==='/' && hostHeight) body=body.toString().replace('<div id="root">',`<div id="root" style="height:${hostHeight}px;overflow:auto">`);
+    // A host pane narrower than the window, next to a sidebar of the Hermes size.
+    if(path==='/' && panel) body=body.toString().replace('<div id="root">',`<div id="root" style="width:${panel}px;margin-left:240px">`);
     if(desktop && path==='/index.js') {
       body=readFileSync(new URL('desktop/plugin.js',root),'utf8')
         .replace("import * as sdk from '@hermes/plugin-sdk';", "const sdk = {host:{openSession:async id=>{if(window.failSession)throw Error('failed');window.openedSession=id;}}, ROUTES_AREA:'routes', SIDEBAR_NAV_AREA:'nav'};")

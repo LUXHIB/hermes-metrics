@@ -19,7 +19,7 @@ def root(tmp_path, monkeypatch):
     """A completely blank Hermes home."""
     blank = tmp_path / 'blank'
     blank.mkdir()
-    monkeypatch.setenv('HERMES_METRICS_ROOT', str(blank))
+    monkeypatch.setenv('HERMES_METRICS_HOME', str(blank))
     monkeypatch.delenv('HERMES_METRICS_CACHE_DIR', raising=False)
     return blank
 
@@ -78,7 +78,7 @@ def test_remount_reloads_local_aggregation(tmp_path, monkeypatch):
 
     def write(revision):
         for helper in helpers:
-            helper.write_text(f"def get_cached(days): return {{'revision': '{revision}'}}\ndef root_path(): return None\n")
+            helper.write_text(f"def get_cached(days): return {{'revision': '{revision}'}}\ndef home_path(): return None\n")
 
     def mount():
         spec = importlib.util.spec_from_file_location('hermes_dashboard_plugin_hermes-metrics_test', tmp_path / 'plugin_api.py')

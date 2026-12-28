@@ -3,6 +3,10 @@ import collections
 import contextlib
 import datetime as dt
 import logging
+import json
+import os
+import subprocess
+import sys
 import re
 import secrets
 import sqlite3
@@ -11,13 +15,15 @@ from pathlib import Path
 
 try:
     from . import hm_core as core, hm_insights as insights, hm_summary as summary
+    from .hm_events import profile_name
 except ImportError:
     import hm_core as core
     import hm_insights as insights
     import hm_summary as summary
+    from hm_events import profile_name
 
 logger = logging.getLogger(__name__)
-kb = profiles = connect_closing = None
+kb = profiles = None
 LOCK = threading.Lock()
 PREVIEWS = collections.OrderedDict()  # preview id -> exact card shown, so that the card sent is the card read
 MAX_PREVIEWS = 32
@@ -89,7 +95,8 @@ def _cards(root):
     return {key: value for key, (_, value) in cards.items()}
 
 
-def state(root):
+def state(home):
+    root = summary.root_of(home)
     try:
         target = _target(root)
         if target is None:
@@ -112,11 +119,11 @@ def _alternative(action):
     return match.group(1) if match else 'a cheaper model'
 
 
-def _body(days, item, tasks, root):
+def _body(days, item, tasks, home):
     filters = item['filter']
     detail = ', '.join(f'{k}: {v}' for k, v in filters.items()) or 'all tasks'
     lines = [f'**Next action:** open Usage > Tasks, last {days} days, filter: {detail}; list the cards or sessions behind this finding.',
-             f"**Finding (Usage, last {days} days, {dt.datetime.now(summary.zone(root)).date().isoformat()}):** {item['text']} {item['action']}",
+             f"**Finding (Usage, last {days} days, {dt.datetime.now(summary.zone(home)).date().isoformat()}):** {item['text']} {item['action']}",
              f"Estimated saving: {insights.money(item['gain_usd'])} at API rates." if item['gain_usd'] is not None else 'Saving not estimated.']
     matches = [dict(zip(tasks['task_columns'], row)) for row in tasks['tasks']]
     matches = [t for t in matches if _matches(t, filters)]
@@ -144,30 +151,31 @@ def _body(days, item, tasks, root):
     return '\n\n'.join(lines)
 
 
-def preview(days, key, root):
+def preview(days, key, home):
     """The card as it would be sent. Creates nothing."""
-    available = state(root)
-    target = available and _target(root)
+    available = state(home)
+    target = available and _target(summary.root_of(home))
     if not target:
         raise Unavailable()
-    item = next((x for x in insights.get_cached(days)['leads'] if x.get('key') == key), None)
+    selected = summary.selected_profiles(home)
+    item = next((x for x in insights.get_cached(days, home, selected)['leads'] if x.get('key') == key), None)
     if item is None:
         raise NotFound()
     _, board, boards, assignee = target
     card = {'title': TITLES[item['id']].format(**item['filter']), 'assignee': assignee,
-            'body': _body(days, item, summary.get_cached(days), root)}
+            'body': _body(days, item, summary.get_cached(days, home, selected), home)}
     token = secrets.token_urlsafe(12)
     with LOCK:
-        PREVIEWS[token] = (days, key, card)
+        PREVIEWS[token] = (days, key, card, str(Path(home).resolve()), tuple(selected))
         while len(PREVIEWS) > MAX_PREVIEWS:
             PREVIEWS.popitem(last=False)
     return dict(card, preview=token, board=board, boards=boards, card=available['cards'].get(key))
 
 
-def create(days, key, token, board, root):
+def create(days, key, token, board, home):
     with LOCK:
-        available = state(root)
-        target = available and _target(root)
+        available = state(home)
+        target = available and _target(summary.root_of(home))
         if not target:
             raise Unavailable()
         if key in available['cards']:
@@ -176,11 +184,27 @@ def create(days, key, token, board, root):
         if board not in [b['slug'] for b in boards]:
             raise UnknownBoard()
         shown = PREVIEWS.get(token)
-        if shown is None or shown[:2] != (days, key):
+        if shown is None or shown[:2] != (days, key) or shown[3:] != (str(Path(home).resolve()), tuple(summary.selected_profiles(home))):
             raise Expired()
-        with connect_closing(db_path=_board_path(Path(root).resolve(), board), board=board) as conn:
-            card_id = kb.create_task(conn, **shown[2], created_by='usage', workspace_kind='scratch',
-                                     idempotency_key='usage-fix:' + key, board=board)
-            row = conn.execute('SELECT status FROM tasks WHERE id=?', (card_id,)).fetchone()
+        home = Path(home).resolve()
+        card = shown[2]
+        env = {k: v for k, v in os.environ.items() if k not in ('HERMES_KANBAN_DB', 'HERMES_KANBAN_BOARD')}
+        env.update(HERMES_HOME=str(home), HERMES_KANBAN_HOME=str(summary.root_of(home)))
+        try:
+            result = subprocess.run([sys.executable, '-m', 'hermes_cli.main', '-p', profile_name(home), 'kanban', '--board', board,
+                                     'create', card['title'], '--assignee', card['assignee'], '--body-file', '-',
+                                     '--workspace', 'scratch', '--created-by', 'usage', '--idempotency-key', 'usage-fix:' + key, '--json'],
+                                    cwd=Path(kb.__file__).resolve().parents[1], env=env, input=card['body'],
+                                    text=True, capture_output=True, timeout=60)
+            if result.returncode:
+                logger.error('hermes-metrics: Kanban CLI failed: %s', result.stderr)
+                raise Unavailable()
+            created = json.loads(result.stdout)
+            card_id, status = created['id'], created['status']
+            if not isinstance(card_id, str) or not card_id or not isinstance(status, str) or not status:
+                raise ValueError('invalid card result')
+        except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as error:
+            logger.error('hermes-metrics: Kanban CLI failed: %s', error)
+            raise Unavailable() from error
         PREVIEWS.pop(token)
-        return {'board': board, 'card_id': card_id, 'status': row['status'], 'created': True}
+        return {'board': board, 'card_id': card_id, 'status': status, 'created': True}

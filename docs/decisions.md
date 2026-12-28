@@ -15,3 +15,5 @@ Answer "where do my tokens go, and how much does it cost?", as a standalone plug
 7. Public repository `Zacaria/hermes-metrics` (Zacaria, 2026-12-20).
 8. No CSS outside the plugin's page: the menu icon comes from the icons Hermes offers, `BarChart3` in the web dashboard and `credit-card` in the desktop app (catalog rule 8, 2026-12-23).
 9. Usage runs on the public `hermes_sdk`; the dashboard entry point `plugin_api.py` is the only file that imports Hermes internals and hands them to the helpers; requires Hermes >= 1.1.0. *Agent's choice: version 0.12.0*.
+10. The active profile is the default for recording, caches, settings and every read; other profiles are counted only when named in the `profiles` setting, empty by default (upstream catalog review of 2026-12-28). Kanban boards and the project list stay shared, as Hermes defines them: only the runs of counted profiles are read from them.
+11. The plugin writes to no Hermes database: Fix me creates its card with `hermes kanban create`, without a shell (same review). *Agent's choice: version 0.14.0*.

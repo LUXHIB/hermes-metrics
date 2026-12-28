@@ -16,7 +16,9 @@ def isolated_kanban(tmp_path, monkeypatch):
         if key.startswith('HERMES_KANBAN_'):
             monkeypatch.delenv(key, raising=False)
     monkeypatch.setenv('HERMES_KANBAN_HOME', str(tmp_path))
-    monkeypatch.setenv('HERMES_METRICS_ROOT', str(tmp_path))
+    monkeypatch.setenv('HERMES_METRICS_HOME', str(tmp_path))
+    # A throwaway root would otherwise build its own dependency environment on the CLI's first launch.
+    monkeypatch.setenv('HERMES_DISABLE_LAZY_INSTALLS', '1')
     from agent.delegation_context import kanban_path_is_fenced
     if kanban_path_is_fenced(tmp_path):
         pytest.skip('Hermes forbids Kanban writes here: run pytest with --basetemp outside the Hermes home')
@@ -25,6 +27,47 @@ def isolated_kanban(tmp_path, monkeypatch):
 def send(key, root, days=7, board=None):
     shown = hm_fix.preview(days, key, root)
     return hm_fix.create(days, key, shown['preview'], board or shown['board'], root)
+
+
+def test_create_uses_cli_and_expires_preview_on_profile_change(tmp_path, monkeypatch):
+    init_board(tmp_path)
+    item = sample(monkeypatch)
+    shown = hm_fix.preview(7, item['key'], tmp_path)
+    (tmp_path / 'profiles/other').mkdir(parents=True)
+    config = tmp_path / 'config.yaml'
+    config.write_text('plugins: {entries: {hermes-metrics: {settings: {profiles: [other]}}}}')
+    with pytest.raises(hm_fix.Expired):
+        hm_fix.create(7, item['key'], shown['preview'], 'default', tmp_path)
+    config.unlink()
+    captured = {}
+    def run(args, **kwargs):
+        captured.update(args=args, **kwargs)
+        return type('Result', (), {'returncode': 0, 'stdout': '{"id":"fake", "status":"ready"}', 'stderr': ''})()
+    monkeypatch.setattr(hm_fix.subprocess, 'run', run)
+    result = hm_fix.create(7, item['key'], shown['preview'], 'default', tmp_path)
+    assert result['card_id'] == 'fake'
+    assert captured['args'][:6] == [sys.executable, '-m', 'hermes_cli.main', '-p', 'default', 'kanban']
+    assert captured['input'] == shown['body'] and captured['timeout'] == 60
+    assert captured['cwd'] == Path(hm_fix.kb.__file__).resolve().parents[1]
+    assert captured['env']['HERMES_HOME'] == str(tmp_path)
+    assert 'HERMES_KANBAN_DB' not in captured['env'] and 'HERMES_KANBAN_BOARD' not in captured['env']
+
+
+def test_cli_card_lands_on_the_chosen_board_despite_a_pinned_database(tmp_path, monkeypatch):
+    init_board(tmp_path)
+    init_board(tmp_path, 'other')
+    monkeypatch.setattr(hm_fix.profiles, 'profile_exists', lambda name: False)
+    item = sample(monkeypatch)
+    shown = hm_fix.preview(7, item['key'], tmp_path)
+    pinned = tmp_path / 'elsewhere.db'
+    monkeypatch.setenv('HERMES_KANBAN_DB', str(pinned))
+    monkeypatch.setenv('HERMES_KANBAN_BOARD', 'default')
+    result = hm_fix.create(7, item['key'], shown['preview'], 'other', tmp_path)
+    with sqlite3.connect(tmp_path / 'kanban/boards/other/kanban.db') as db:
+        assert db.execute('select id,assignee from tasks').fetchall() == [(result['card_id'], 'default')]
+    with sqlite3.connect(tmp_path / 'kanban.db') as db:
+        assert db.execute('select count(*) from tasks').fetchone() == (0,)
+    assert not pinned.exists()
 
 
 def test_missing_board_is_unavailable_without_creating_database(tmp_path):
@@ -43,8 +86,8 @@ def test_create_is_idempotent_and_guarded(tmp_path, monkeypatch):
         pass
     monkeypatch.setattr(profiles, 'profile_exists', lambda name: name == 'builder')
     item = hm_fix.insights.lead(10, 'simple-on-expensive-model', 'A finding.', 'A suggestion.', {'model': 'acme-big', 'level': 'simple'}, 10)[1]
-    monkeypatch.setattr(hm_fix.insights, 'get_cached', lambda days: {'leads': [item]})
-    monkeypatch.setattr(hm_fix.summary, 'get_cached', lambda days: {'tasks': [], 'task_columns': []})
+    monkeypatch.setattr(hm_fix.insights, 'get_cached', lambda days, home=None, selected=None: {'leads': [item]})
+    monkeypatch.setattr(hm_fix.summary, 'get_cached', lambda days, home=None, selected=None: {'tasks': [], 'task_columns': []})
     shown = hm_fix.preview(7, item['key'], tmp_path)
     assert shown['assignee'] == 'builder' and shown['card'] is None
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -72,8 +115,8 @@ def init_board(root, board='default'):
 
 def sample(monkeypatch, module=hm_fix):
     item = module.insights.lead(10, 'cache-writes', 'acme-big cost $10.', 'Investigate.', {'model': 'acme-big'})[1]
-    monkeypatch.setattr(module.insights, 'get_cached', lambda days: {'leads': [item], 'warming': True})
-    monkeypatch.setattr(module.summary, 'get_cached', lambda days: {'tasks': [], 'task_columns': []})
+    monkeypatch.setattr(module.insights, 'get_cached', lambda days, home=None, selected=None: {'leads': [item], 'warming': True})
+    monkeypatch.setattr(module.summary, 'get_cached', lambda days, home=None, selected=None: {'tasks': [], 'task_columns': []})
     return item
 
 
@@ -188,9 +231,9 @@ def test_body_for_every_lead(tmp_path, lead_id, filters):
 
 
 def test_insights_cache_has_no_fix(tmp_path):
-    value = hm_fix.insights.calculate(7, tmp_path)
+    value = hm_fix.insights.calculate(7, tmp_path, {'default': tmp_path})
     hm_fix.summary.store_summary(7, tmp_path, value, table='insights')
-    stored, fresh = hm_fix.summary.stored_summary(7, tmp_path, table='insights')
+    stored, fresh = hm_fix.summary.stored_summary(7, tmp_path, {'default': tmp_path}, table='insights')
     assert fresh and 'fix' not in stored
 
 
@@ -218,7 +261,7 @@ def test_fix_api_and_cache(tmp_path, monkeypatch):
         assert client.post('/fix/preview', json={'days': 7, 'key': 'a' * 301}).status_code == 422
         # Insights injects live state into a copy, not the cached object.
         cached = {'leads': [item], 'warming': True}
-        monkeypatch.setattr(plugin_api.insights, 'get_cached', lambda days: cached)
+        monkeypatch.setattr(plugin_api.insights, 'get_cached', lambda days, home=None, selected=None: cached)
         assert client.get('/insights').json()['fix']['cards'][item['key']]['card_id'] == first.json()['card_id']
         assert 'fix' not in cached
         monkeypatch.setenv('HERMES_KANBAN_HOME', str(tmp_path / 'missing'))
