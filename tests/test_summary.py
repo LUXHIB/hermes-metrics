@@ -404,7 +404,7 @@ def test_turns_are_cached_until_the_session_moves(tmp_path, monkeypatch):
     run_sql(tmp_path / 'cache/cache.db', 'CREATE TABLE turns (x)', 'CREATE TABLE turns_v2 (x)', 'CREATE TABLE kpis (x)', 'CREATE TABLE activities (x)')
     first = calculate(7, tmp_path)
     with summary.ro(summary.cache_path(tmp_path)) as db:
-        assert {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")} == {'turns_v4', 'summaries', 'insights', 'context', 'starts_v2'}
+        assert {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")} == {'turns_v4', 'summaries', 'insights', 'context', 'starts_v3'}
     real = summary.read_session
     monkeypatch.setattr(summary, 'read_session', lambda *a: pytest.fail('cache miss'))
     assert calculate(7, tmp_path)['tasks'] == first['tasks']

@@ -9,7 +9,7 @@ def test_parser_splits_prompt_and_tools():
     prompt = ('Instructions\n[IMPORTANT: The "alpha" skill is auto-loaded via config (skills.auto_load).\n'
               '[Skill directory: /fiction/alpha]\nUse this skill using the absolute path.\n'
               '## Skills\nBefore replying\n<available_skills>\nalpha\n</available_skills>\n'
-              '# Hindsight Memory\nA memory\nActive Hermes profile: fiction')
+              '# Fiction Memory\nA memory\nActive Hermes profile: fiction')
     tools = [{'function': {'name': 'mcp__fiction__search', 'description': 'search'}},
              {'function': {'name': 'tool_search', 'description': '- mcp__other__find: Find things\nthird tools (2):\nmcp__third__a, mcp__third__b'}}]
     parts = hm_context.parse(prompt, tools, 'hello', 'hello extra', '')
@@ -18,6 +18,29 @@ def test_parser_splits_prompt_and_tools():
     project = '# Project Context\n\nThe following project context files apply:\n## sub/AGENTS.md\nRules\n## SOUL.md\nSoul\n## Skills\nBefore replying\n<available_skills></available_skills>'
     found = hm_context.parse(project, [], '', '', 'Soul')
     assert {p['label'] for p in found if p['kind'] == 'file'} == {'sub/AGENTS.md', 'SOUL.md'}
+
+
+def test_parser_names_no_memory_provider_and_splits_plugin_sections():
+    catalog = ('## Skills\nBefore replying\n<available_skills>\nalpha\n</available_skills>\n\n'
+               'Only proceed without loading a skill if genuinely none are relevant to the task.')
+    tail = '\n\nActive Hermes profile: fiction'
+    body = 'Route with care.\n## Memory of the router'
+    sections = ('<!-- hermes-plugin-sections:start -->\n## Plugin Context: fiction_router\n'
+                f'<!-- hermes-plugin-section-chars:{len(body)} -->\n\n{body}\n<!-- hermes-plugin-sections:end -->')
+
+    def found(prompt):
+        return {p['kind'] + ':' + p['label']: p['tokens'] for p in hm_context.parse(prompt, [], '', '', '')}
+
+    # an external provider alone, under a heading that does not even say "memory"
+    external = found(f'You help.\n\n{catalog}\n\n# Recall service\nAlways recall before answering.{tail}')
+    assert external['memory:Memory'] > 0
+    both = found(f'You help.\n\n{catalog}\n\n# Recall service\nAlways recall.\n\n{sections}{tail}')
+    assert both['plugin:fiction_router'] > 0 and both['memory:Memory'] < external['memory:Memory']
+    bare = found(f'You help.\n\n{catalog}{tail}')
+    assert set(bare) == {'catalog:Skills', 'instructions:Instructions'}
+    # no skill tools: only the heading can tell, and plugin prose stays with its plugin
+    assert 'memory:Memory' in found(f'You help.\n\n# Acme Memory\nRecall.{tail}')
+    assert set(found(f'You help.\n\n{sections}{tail}')) == {'plugin:fiction_router', 'instructions:Instructions'}
 
 
 def test_context_api_validates_period():

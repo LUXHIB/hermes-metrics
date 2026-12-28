@@ -47,7 +47,7 @@ The **Calendar** shows a year at a glance, one square per day. Click a day to se
 
 ### See what fills a new conversation
 
-**Context** shows, per profile, how many tokens a new conversation reads before its first answer, and why: each auto-loaded skill, the skill catalog, memory, project files, Hermes instructions, the tools of each MCP server and the first request. The causes are estimates; what they do not explain of the measured total is shown as not attributed. It also counts the compactions per card and per conversation, next to the profile's threshold.
+**Context** shows, per profile, how many tokens a new conversation reads before its first answer, and why: each auto-loaded skill, the skill catalog, memory (built-in or any external provider), each plugin's prompt section, project files, Hermes instructions, the tools of each MCP server and the first request. The causes are estimates; what they do not explain of the measured total is shown as not attributed. It also counts the compactions per card and per conversation, next to the profile's threshold.
 
 With the `context_alert` setting on (off by default), Usage checks every hour and creates one blocked Kanban card when the median start of cards or chats grew by 10% or more over the seven days before, from five conversations.
 

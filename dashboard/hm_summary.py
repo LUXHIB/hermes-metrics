@@ -111,7 +111,7 @@ def cache(home):
                         'CREATE TABLE IF NOT EXISTS summaries (days INTEGER PRIMARY KEY, ts REAL, data TEXT);'
                         'CREATE TABLE IF NOT EXISTS insights (days INTEGER PRIMARY KEY, ts REAL, data TEXT);'
                         'CREATE TABLE IF NOT EXISTS context (days INTEGER PRIMARY KEY, ts REAL, data TEXT);'
-                        'CREATE TABLE IF NOT EXISTS starts_v2 (path TEXT, sid TEXT, data TEXT, PRIMARY KEY(path,sid));')
+                        'CREATE TABLE IF NOT EXISTS starts_v3 (path TEXT, sid TEXT, data TEXT, PRIMARY KEY(path,sid));')
                     break
                 except sqlite3.OperationalError as error:
                     if 'locked' not in str(error) or attempt == 99:

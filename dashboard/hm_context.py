@@ -20,6 +20,9 @@ estimate = lambda text: (len(text.encode()) + 3) // 4
 compression_defaults = {}
 # Every scheduled job, one-shot and sub-agent has its own prompt: their median moves with the mix, not with the setup.
 COMPARED = ('card', 'chat')
+SECTIONS_START, SECTIONS_END = '<!-- hermes-plugin-sections:start -->', '<!-- hermes-plugin-sections:end -->'
+SECTION_FRAME = re.compile(r'(?m)^## Plugin Context: ([a-z0-9][a-z0-9._-]*)\n<!-- hermes-plugin-section-chars:([0-9]{1,9}) -->\n\n')
+MEMORY_END = re.compile(r'\n(?:<!-- hermes-plugin-sections:start -->|Active Hermes profile:|Conversation started:|Timezone: |# Hermes runtime environment|# Project Context\n)')
 LOCK = threading.Lock()
 WORKING = set()
 
@@ -35,7 +38,15 @@ def parse(prompt, tools, first_message_content, first_message_api_content, soul_
         if span:
             spans.append(span)
 
-    catalog = re.search(r'(?:## Skills\nBefore replying|<available_skills>).*?</available_skills>', prompt, re.S)
+    # Hermes frames each plugin's prompt section by its length; the last container is the canonical one.
+    head, end = prompt.rfind(SECTIONS_START), -1
+    if head >= 0:
+        end = prompt.find(SECTIONS_END, head)
+    if end >= 0:
+        for frame in SECTION_FRAME.finditer(prompt, head, end):
+            stop = frame.end() + int(frame.group(2))
+            add('plugin', frame.group(1), prompt[frame.start():stop], span=(frame.start(), stop))
+    catalog = re.search(r'(?:## Skills\nBefore replying|<available_skills>).*?</available_skills>(?:\s*Only proceed without loading[^\n]*)?(?:\n\((?:Categories marked|A copy of)[^\n]*)*', prompt, re.S)
     if catalog:
         add('catalog', 'Skills', catalog.group(), span=catalog.span())
     limit = catalog.start() if catalog else len(prompt)
@@ -49,14 +60,9 @@ def parse(prompt, tools, first_message_content, first_message_api_content, soul_
         block = prompt[marker.start():end]
         directory = re.search(r'\[Skill directory: (.+?)\]', block)
         add('skill', marker.group(1), block, str(Path(directory.group(1)) / 'SKILL.md') if directory else None, (marker.start(), end))
-    memory = re.search(r'(?m)^(?:═{20,}.*|# Hindsight Memory)', prompt)
-    if memory:
-        end = re.search(r'\n(?:Active Hermes profile:|Conversation started:)', prompt[memory.start():])
-        stop = memory.start() + end.start() if end else len(prompt)
-        add('memory', 'Memory', prompt[memory.start():stop], span=(memory.start(), stop))
     section = re.search(r'# Project Context\n\nThe following project context files', prompt)
     if section:
-        ending = re.search(r'(?m)^(?:## Skills\nBefore replying|═{20,}|# Hindsight Memory|Active Hermes profile:|Conversation started:)', prompt[section.end():])
+        ending = re.search(r'(?m)^(?:## Skills\nBefore replying|═{20,}|<!-- hermes-plugin-sections:start -->|Active Hermes profile:|Conversation started:)', prompt[section.end():])
         stop = section.end() + ending.start() if ending else len(prompt)
         headings = list(re.finditer(r'(?m)^## ([^\n]*?(?:AGENTS\.md|AGENTS\.override\.md|agents\.md|CLAUDE\.md|claude\.md|HERMES\.md|\.hermes\.md|SOUL\.md|\.cursorrules|\.mdc))[ \t]*$', prompt[section.end():stop]))
         for i, heading in enumerate(headings):
@@ -68,6 +74,20 @@ def parse(prompt, tools, first_message_content, first_message_api_content, soul_
         at = prompt.find(soul)
         if at >= 0 and not any(a <= at < b for a, b in spans):
             add('file', 'SOUL.md', soul, span=(at, at + len(soul)))
+    # Hermes writes the built-in memory, then the external provider's block, right after the skill catalog:
+    # position finds any provider. Without a catalog, only a memory rule or heading can tell.
+    if catalog:
+        start = catalog.end()
+    else:
+        outside = lambda m: not any(a <= m.start() < b for a, b in spans)
+        rules = [m for m in re.finditer(r'(?m)^═{20,}', prompt) if outside(m)]
+        titles = [m for m in re.finditer(r'(?mi)^#{1,3} [^\n]*\bmemory\b[^\n]*$', prompt) if outside(m)]
+        start = rules[0].start() if rules else titles[-1].start() if titles else None
+    if start is not None:
+        ending = MEMORY_END.search(prompt, start)
+        stop = ending.start() if ending else len(prompt)
+        if prompt[start:stop].strip():
+            add('memory', 'Memory', prompt[start:stop], span=(start, stop))
     prompt_tokens = sum(p['tokens'] for p in parts)
     remaining = max(0, estimate(prompt) - prompt_tokens)
     if remaining:
@@ -238,7 +258,7 @@ def calculate(days, home, selected, now=None):
                             continue
                         if db.execute("SELECT 1 FROM messages WHERE session_id=? AND role='assistant' AND timestamp<? LIMIT 1", (sid, call['ts'] - (call.get('duration') or 0) - 5)).fetchone():
                             continue
-                        cached = cache.execute('SELECT data FROM starts_v2 WHERE path=? AND sid=?', (str(path), sid)).fetchone()
+                        cached = cache.execute('SELECT data FROM starts_v3 WHERE path=? AND sid=?', (str(path), sid)).fetchone()
                         if cached:
                             parts = json.loads(cached[0])
                         else:
@@ -252,7 +272,7 @@ def calculate(days, home, selected, now=None):
                                 if part['kind'] == 'file':
                                     base = folder if part['label'] == 'SOUL.md' else s['cwd']
                                     part['path'] = str(Path(base) / part['label']) if base else None
-                            cache.execute('INSERT OR REPLACE INTO starts_v2 VALUES (?,?,?)', (str(path), sid, json.dumps(parts)))
+                            cache.execute('INSERT OR REPLACE INTO starts_v3 VALUES (?,?,?)', (str(path), sid, json.dumps(parts)))
                         groups[(profile, kind(s['source']))].append({'ts': s['started_at'] if s['started_at'] is not None else call['ts'], 'size': size, 'cached': call.get('cache_read_tokens') or 0, 'parts': parts})
                     if core.columns(db, 'session_model_usage'):
                         query = "SELECT session_id,sum(api_call_count) AS n FROM session_model_usage WHERE task='compression' AND session_id IN (SELECT id FROM sessions WHERE started_at>=? AND started_at<?) GROUP BY session_id"
@@ -325,7 +345,7 @@ def get_cached(days, home=None, selected=None):
 TYPE_NAMES = {'card': 'card', 'chat': 'chat', 'subagent': 'sub-agent', 'scheduled': 'scheduled job', 'oneshot': 'one-shot'}
 CAUSE_NAMES = {'skill': 'skill {}', 'catalog': 'the skill catalog', 'memory': 'memory and user profile', 'file': 'file {}',
                'instructions': 'Hermes instructions', 'tools': 'Hermes and plugin tools', 'mcp': 'MCP server {}',
-               'message': 'the first request', 'injected': 'text added to the first request'}
+               'plugin': 'plugin {}', 'message': 'the first request', 'injected': 'text added to the first request'}
 
 
 def cause_name(cause):
@@ -375,7 +395,7 @@ def check_alert(home, now=None):
                 "**Needs the owner's yes:** any change to skills, MCP servers, memory, files or configuration.",
                 "**When unblocked:** apply the owner's answer, nothing else."])
             date = dt.datetime.fromtimestamp(now, summary.zone(home)).date().isoformat()
-            args = ['create', f'Starting context of {profile} grew {pct}%: cut it or keep it?', '--assignee', 'builder' if (root / 'profiles/builder').is_dir() else 'default', '--body-file', '-', '--workspace', 'scratch', '--created-by', 'usage', '--initial-status', 'blocked', '--project', 'hermes-metrics', '--idempotency-key', f'usage-context:{profile}:{date}', '--json']
+            args = ['create', f'Starting context of {profile} grew {pct}%: cut it or keep it?', '--assignee', profile, '--body-file', '-', '--workspace', 'scratch', '--created-by', 'usage', '--initial-status', 'blocked', '--project', 'hermes-metrics', '--idempotency-key', f'usage-context:{profile}:{date}', '--json']
             fix.run_kanban(home, args, body)
             created += 1
     return f'Context alert: {created} card(s) created'

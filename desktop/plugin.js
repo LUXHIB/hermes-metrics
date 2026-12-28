@@ -444,7 +444,7 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
   }
   // Context: what a new conversation reads before its first answer (GET context).
   const contextTypes={card:'Card',chat:'Chat',subagent:'Sub-agent',scheduled:'Scheduled job',oneshot:'One-shot'};
-  const causeName=c=>({skill:'Skill: '+c.label,catalog:'Skill catalog',memory:'Memory and user profile',file:'File: '+c.label,instructions:'Hermes instructions',tools:'Hermes and plugin tools',mcp:'MCP server: '+c.label,message:'First request',injected:'Added to the first request'})[c.kind]||c.label;
+  const causeName=c=>({skill:'Skill: '+c.label,catalog:'Skill catalog',memory:'Memory and user profile',file:'File: '+c.label,instructions:'Hermes instructions',tools:'Hermes and plugin tools',mcp:'MCP server: '+c.label,plugin:'Plugin: '+c.label,message:'First request',injected:'Added to the first request'})[c.kind]||c.label;
   const signed=v=>v==null?'not measured':(v<0?'−':'')+compact(Math.abs(v));
   const cachedText=v=>pct(v==null?null:v*100);
   function contextAnswer(agents) {
@@ -462,7 +462,7 @@ var MotionMini=(()=>{var M=Object.defineProperty;var oe=Object.getOwnPropertyDes
   function contextAction(cause,profile) {
     if(!desktop||typeof host?.navigate!=='function')return null;
     const agent='&agentProfile='+encodeURIComponent(profile);
-    const to={skill:['Open skills','skills'],catalog:['Open skills','skills'],mcp:['Open server','connectors&server='+encodeURIComponent(cause.label)],tools:['Open toolsets','toolsets']}[cause.kind];
+    const to={skill:['Open skills','skills'],catalog:['Open skills','skills'],mcp:['Open server','connectors&server='+encodeURIComponent(cause.label)],tools:['Open toolsets','toolsets'],plugin:['Open plugins','plugins']}[cause.kind];
     return to&&h('button',{type:'button',className:'hm-ctx-action',onClick:()=>host.navigate('/capabilities?tab='+to[1]+agent)},to[0]);
   }
   function Causes({type,profile}) {
