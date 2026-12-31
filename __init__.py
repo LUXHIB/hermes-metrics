@@ -37,8 +37,7 @@ def api(ctx, event):
 @plugin.command('usage-dashboard', 'Open the Usage dashboard')
 def command(ctx, args):
     try:
-        import yaml
-        config = yaml.safe_load((home_path(ctx.services.profile_home) / 'config.yaml').read_text()) or {}
+        config = hm_context.summary.read_config(home_path(ctx.services.profile_home))
         url = (config.get('webapp') or {}).get('public_url') or 'http://127.0.0.1:9119'
         return str(url).rstrip('/') + '/usage'
     except Exception:
