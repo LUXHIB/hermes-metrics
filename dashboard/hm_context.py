@@ -10,11 +10,13 @@ import time
 from pathlib import Path
 
 try:
-    from . import hm_core as core, hm_summary as summary, hm_fix as fix
+    from . import hm_core as core
+    from . import hm_fix as fix
+    from . import hm_summary as summary
 except ImportError:
     import hm_core as core
-    import hm_summary as summary
     import hm_fix as fix
+    import hm_summary as summary
 
 estimate = lambda text: (len(text.encode()) + 3) // 4
 compression_defaults = {}
@@ -34,7 +36,7 @@ def parse(prompt, tools, first_message_content, first_message_api_content, soul_
     def add(kind, label, text, path=None, span=None):
         tokens = estimate(text)
         if tokens:
-            parts.append(dict(key=kind + ':' + label, kind=kind, label=label, tokens=tokens, path=path))
+            parts.append({'key': kind + ':' + label, 'kind': kind, 'label': label, 'tokens': tokens, 'path': path})
         if span:
             spans.append(span)
 
@@ -46,11 +48,11 @@ def parse(prompt, tools, first_message_content, first_message_api_content, soul_
         for frame in SECTION_FRAME.finditer(prompt, head, end):
             stop = frame.end() + int(frame.group(2))
             add('plugin', frame.group(1), prompt[frame.start():stop], span=(frame.start(), stop))
-    catalog = re.search(r'(?:## Skills\nBefore replying|<available_skills>).*?</available_skills>(?:\s*Only proceed without loading[^\n]*)?(?:\n\((?:Categories marked|A copy of)[^\n]*)*', prompt, re.S)
+    catalog = re.search(r'(?:## Skills\nBefore replying|<available_skills>).*?</available_skills>(?:\s*Only proceed without loading[^\n]*)?(?:\n\((?:Categories marked|A copy of)[^\n]*)*', prompt, re.DOTALL)
     if catalog:
         add('catalog', 'Skills', catalog.group(), span=catalog.span())
     limit = catalog.start() if catalog else len(prompt)
-    markers = list(re.finditer(r'^\[IMPORTANT: The "([^"\n]+)" skill is auto-loaded via config \(skills\.auto_load\)\.', prompt[:limit], re.M))
+    markers = list(re.finditer(r'^\[IMPORTANT: The "([^"\n]+)" skill is auto-loaded via config \(skills\.auto_load\)\.', prompt[:limit], re.MULTILINE))
     for i, marker in enumerate(markers):
         end = markers[i + 1].start() if i + 1 < len(markers) else limit
         if i + 1 == len(markers):
@@ -91,7 +93,7 @@ def parse(prompt, tools, first_message_content, first_message_api_content, soul_
     prompt_tokens = sum(p['tokens'] for p in parts)
     remaining = max(0, estimate(prompt) - prompt_tokens)
     if remaining:
-        parts.append(dict(key='instructions:Instructions', kind='instructions', label='Instructions', tokens=remaining, path=None))
+        parts.append({'key': 'instructions:Instructions', 'kind': 'instructions', 'label': 'Instructions', 'tokens': remaining, 'path': None})
     mcp = collections.Counter()
     builtin = 0
     for tool in tools or []:
@@ -113,15 +115,15 @@ def parse(prompt, tools, first_message_content, first_message_api_content, soul_
                         size -= n
             builtin += max(0, size)
     for server, tokens in mcp.items():
-        parts.append(dict(key='mcp:' + server, kind='mcp', label=server, tokens=tokens, path=None))
+        parts.append({'key': 'mcp:' + server, 'kind': 'mcp', 'label': server, 'tokens': tokens, 'path': None})
     if builtin:
-        parts.append(dict(key='tools:Tools', kind='tools', label='Tools', tokens=builtin, path=None))
+        parts.append({'key': 'tools:Tools', 'kind': 'tools', 'label': 'Tools', 'tokens': builtin, 'path': None})
     content, api = first_message_content or '', first_message_api_content or ''
     add('message', 'Message', content)
     if len(api) > len(content):
         tokens = max(0, estimate(api) - estimate(content))
         if tokens:
-            parts.append(dict(key='injected:Injected', kind='injected', label='Injected', tokens=tokens, path=None))
+            parts.append({'key': 'injected:Injected', 'kind': 'injected', 'label': 'Injected', 'tokens': tokens, 'path': None})
     return parts
 
 
@@ -139,7 +141,7 @@ def alert_settings(home):
 def threshold(home):
     try:
         config = summary.read_config(home).get('compression') or {}
-    except Exception:
+    except Exception:  # noqa: BLE001 - report unavailable context instead of failing the dashboard
         config = {}
     values = dict(compression_defaults, **config) if isinstance(config, dict) else dict(compression_defaults)
     value = values.get('threshold')
@@ -212,7 +214,7 @@ def calculate(days, home, selected, now=None):
                     key = (row['profile'], row['session_id'])
                     if key not in calls or row['ts'] < calls[key]['ts']:
                         calls[key] = row
-        except Exception:
+        except Exception:  # noqa: BLE001 - report unavailable context instead of failing the dashboard
             result['errors'].append('Unreadable events database: ' + str(path))
     groups = collections.defaultdict(list)
     conversations = {}
@@ -226,13 +228,13 @@ def calculate(days, home, selected, now=None):
                     cols = core.columns(db, 'sessions')
                     wanted = ('id', 'source', 'parent_session_id', 'end_reason', 'started_at', 'title', 'cwd', 'system_prompt', 'system_prompt_hash', 'tool_names')
                     fields = ','.join(c if c in cols else 'NULL AS ' + c for c in wanted)
-                    def session(sid):
+                    def session(sid, fields=fields):
                         row = db.execute(f'SELECT {fields} FROM sessions WHERE id=?', (sid,)).fetchone()
                         return dict(row) if row else None
                     mc = core.columns(db, 'messages')
                     content = 'content' if 'content' in mc else "''"
                     api = 'api_content' if 'api_content' in mc else "''"
-                    def first(sid):
+                    def first(sid, content=content, api=api):
                         row = db.execute(f"SELECT {content},{api} FROM messages WHERE session_id=? AND role='user' ORDER BY timestamp,id LIMIT 1", (sid,)).fetchone()
                         return tuple(row) if row else ('', '')
                     def prompt(hash_value):
@@ -292,7 +294,7 @@ def calculate(days, home, selected, now=None):
                                 match = re.search(r't_[0-9a-f]+', first(s['id'])[0] or '') if kind(s['source']) == 'card' else None
                                 conversations[key] = {'profile': profile, 'session_id': s['id'], 'title': s['title'], 'type': kind(s['source']), 'card_id': match.group() if match else None, 'count': 0}
                             conversations[key]['count'] += row['n'] or 0
-            except Exception:
+            except Exception:  # noqa: BLE001 - report unavailable context instead of failing the dashboard
                 result['errors'].append('Unreadable session database: ' + str(path))
     conv = sorted((x for x in conversations.values() if x['count']), key=lambda x: -x['count'])
     cards = {}
@@ -379,7 +381,7 @@ def check_alert(home, now=None):
                         if any(row['status'] != 'done' or (row['created_at'] or 0) >= now - 7*86400 for row in rows):
                             blocked = True
                             break
-                except Exception:
+                except Exception:  # noqa: BLE001 - report unavailable context instead of failing the dashboard
                     return 'Context alert unavailable: board could not be read'
             if blocked:
                 continue

@@ -145,7 +145,7 @@ def read_config(home):
 def zone(home):
     try:
         configured = read_config(home).get('timezone')
-    except Exception:
+    except Exception:  # noqa: BLE001 - configuration and cache failures use the existing fallback
         configured = None
     try:
         target = os.readlink('/etc/localtime')
@@ -165,7 +165,7 @@ def settings(home):
     try:
         values = read_config(home)['plugins']['entries']['hermes-metrics']['settings']
         return values if isinstance(values, dict) else {}
-    except Exception:
+    except Exception:  # noqa: BLE001 - configuration and cache failures use the existing fallback
         return {}
 
 
@@ -196,7 +196,7 @@ def thresholds(home):
 
 def model_name(model):
     # "[1m]" marks the 1M-context variant of the same model: one model, one row.
-    return re.sub(r'\[1m\]$', '', model or '', flags=re.I) or 'unknown'
+    return re.sub(r'\[1m\]$', '', model or '', flags=re.IGNORECASE) or 'unknown'
 
 
 def no_calls():
@@ -622,7 +622,7 @@ def stored_summary(days, home, selected, table='summaries'):
                 if value.get('contract') == CONTRACT and value.get('profiles') == list(selected):
                     value.pop('held', None)
                     return value, time.time() - row[0] <= STALE_S
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001 - configuration and cache failures use the existing fallback
         log_cache_error(error)
     return None, False
 

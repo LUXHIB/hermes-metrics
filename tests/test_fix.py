@@ -1,8 +1,9 @@
 import os
-import sys
 import sqlite3
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
 import pytest
 
 pytest.importorskip('hermes_cli.kanban_db')
@@ -80,8 +81,8 @@ def test_missing_board_is_unavailable_without_creating_database(tmp_path):
 
 
 def test_create_is_idempotent_and_guarded(tmp_path, monkeypatch):
-    from hermes_cli.kanban_db_connect import connect_closing
     from hermes_cli import profiles
+    from hermes_cli.kanban_db_connect import connect_closing
     with connect_closing(db_path=tmp_path / 'kanban.db', board='default'):
         pass
     monkeypatch.setattr(profiles, 'profile_exists', lambda name: name == 'builder')
@@ -215,7 +216,7 @@ def test_root_boundary_and_pinned_db(tmp_path, monkeypatch):
 def test_body_for_every_lead(tmp_path, lead_id, filters):
     item = hm_fix.insights.lead(10, lead_id, 'Finding $42.00.', 'Run this kind of task on acme-small: $12.00.', filters, 12)[1]
     cols = hm_fix.summary.TASK_COLUMNS
-    task = dict(model='ACME-BIG-v1', level='simple', project='fiction', kind='subagent', profile='builder', cost_usd=42, title='Example\ntitle', session_id='fictional')
+    task = {'model': 'ACME-BIG-v1', 'level': 'simple', 'project': 'fiction', 'kind': 'subagent', 'profile': 'builder', 'cost_usd': 42, 'title': 'Example\ntitle', 'session_id': 'fictional'}
     tasks = {'task_columns': cols, 'tasks': [[task.get(c) for c in cols] for _ in range(7)]}
     body = hm_fix._body(7, item, tasks, tmp_path)
     assert 'open Usage > Tasks' in body.splitlines()[0]
@@ -238,6 +239,7 @@ def test_insights_cache_has_no_fix(tmp_path):
 def test_fix_api_and_cache(tmp_path, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
     from dashboard import plugin_api
     init_board(tmp_path)
     item = sample(monkeypatch, plugin_api.fix)

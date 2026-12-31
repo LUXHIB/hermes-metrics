@@ -1,8 +1,7 @@
 import os
-from pathlib import Path
 import subprocess
 import unittest
-
+from pathlib import Path
 
 WORKFLOW = Path(__file__).resolve().parents[1] / ".github/workflows/pr-title.yml"
 
@@ -31,7 +30,7 @@ class PullRequestTitleTest(unittest.TestCase):
             with self.subTest(title=title):
                 result = subprocess.run(
                     ["bash", "-e", "-c", script],
-                    env={**os.environ, "PR_TITLE": title},
+                    check=False, env={**os.environ, "PR_TITLE": title},
                     capture_output=True,
                     text=True,
                 )

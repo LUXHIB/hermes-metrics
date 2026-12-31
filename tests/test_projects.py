@@ -1,9 +1,19 @@
 import time
 
 import pytest
+from test_summary import (  # noqa: F401 (isolated is a fixture)
+    add_session,
+    count_also,
+    insert,
+    isolated,
+    make_board,
+    make_state,
+    run_sql,
+    tasks,
+)
 
-from dashboard import hm_core, hm_summary as summary
-from test_summary import add_session, count_also, insert, isolated, make_board, make_state, run_sql, tasks  # noqa: F401 (isolated is a fixture)
+from dashboard import hm_core
+from dashboard import hm_summary as summary
 
 
 def calculate(days, home):

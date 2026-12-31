@@ -1,4 +1,3 @@
-import json
 import sqlite3
 import time
 
@@ -46,6 +45,7 @@ def test_parser_names_no_memory_provider_and_splits_plugin_sections():
 def test_context_api_validates_period():
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
     from dashboard.plugin_api import router
     app = FastAPI()
     app.include_router(router)
@@ -91,9 +91,9 @@ def test_calculate_excludes_continuations_and_partial_sessions_and_groups_compac
 
 
 def test_alert_creates_only_one_real_card(tmp_path, monkeypatch):
-    from hermes_cli.kanban_db_connect import connect_closing
-    from agent.delegation_context import kanban_path_is_fenced
     import pytest
+    from agent.delegation_context import kanban_path_is_fenced
+    from hermes_cli.kanban_db_connect import connect_closing
     if kanban_path_is_fenced(tmp_path):
         pytest.skip('Kanban writes fenced')
     monkeypatch.setenv('HERMES_DISABLE_LAZY_INSTALLS', '1')

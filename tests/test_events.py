@@ -31,10 +31,10 @@ def test_sdk_profiles_record_separately(tmp_path, monkeypatch):
     monkeypatch.setitem(sys.modules, spec.name, module)
     spec.loader.exec_module(module)
     homes = [('default', tmp_path), ('builder', tmp_path / 'profiles/builder')]
-    with TestHost(module.plugin, services=FakeServices(profile_home=homes[0][1], profile=homes[0][0])) as first:
-        with TestHost(module.plugin, services=FakeServices(profile_home=homes[1][1], profile=homes[1][0])) as second:
-            for host, (profile, home) in zip((first, second), homes):
-                host.fire_hook(model.request.finished, {'session_id': profile, 'model': 'm', 'provider': 'p', 'api_call_count': 1, 'started_at': 1, 'ended_at': 2, 'api_duration': 1, 'message_count': 0, 'assistant_message': {'role': 'assistant'}, 'assistant_content_chars': 0, 'assistant_tool_call_count': 0, 'usage': {'input_tokens': 2}})
+    with TestHost(module.plugin, services=FakeServices(profile_home=homes[0][1], profile=homes[0][0])) as first, \
+         TestHost(module.plugin, services=FakeServices(profile_home=homes[1][1], profile=homes[1][0])) as second:
+        for host, (profile, home) in zip((first, second), homes):
+            host.fire_hook(model.request.finished, {'session_id': profile, 'model': 'm', 'provider': 'p', 'api_call_count': 1, 'started_at': 1, 'ended_at': 2, 'api_duration': 1, 'message_count': 0, 'assistant_message': {'role': 'assistant'}, 'assistant_content_chars': 0, 'assistant_tool_call_count': 0, 'usage': {'input_tokens': 2}})
     for profile, home in homes:
         with sqlite3.connect(home / 'plugin-data/hermes-metrics/events.db') as db:
             assert db.execute('select session_id,profile,input_tokens from calls').fetchall() == [(profile, profile, 2)]

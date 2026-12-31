@@ -2,11 +2,11 @@
 from hermes_sdk import Plugin, model
 
 try:
-    from .dashboard.hm_events import EventRecorder, home_path
     from .dashboard import hm_context
+    from .dashboard.hm_events import EventRecorder, home_path
 except ImportError:
-    from dashboard.hm_events import EventRecorder, home_path
     from dashboard import hm_context
+    from dashboard.hm_events import EventRecorder, home_path
 
 plugin = Plugin()
 recorders = {}
@@ -30,7 +30,7 @@ def api(ctx, event):
     try:
         recorders[home_path(ctx.services.profile_home)].api_call(**{k: getattr(event, k) for k in ('session_id', 'model', 'provider', 'ended_at', 'api_duration', 'finish_reason')},
                           usage=event.usage, profile=ctx.services.profile)
-    except Exception:
+    except Exception:  # noqa: BLE001, S110 - metrics hooks and URL fallback must not interrupt the host
         pass
 
 
@@ -40,7 +40,7 @@ def command(ctx, args):
         config = hm_context.summary.read_config(home_path(ctx.services.profile_home))
         url = (config.get('webapp') or {}).get('public_url') or 'http://127.0.0.1:9119'
         return str(url).rstrip('/') + '/usage'
-    except Exception:
+    except Exception:  # noqa: BLE001 - metrics hooks and URL fallback must not interrupt the host
         return 'http://127.0.0.1:9119/usage'
 
 

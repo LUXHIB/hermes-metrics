@@ -36,13 +36,13 @@ def clip_title(title, limit=90):
 
 def subagent_title(title, message):
     """The sub-agent's own title, else the first sentence of the task it was given."""
-    text = re.sub(r'^\s*Subagent:\s*', '', title or '', flags=re.I)
+    text = re.sub(r'^\s*Subagent:\s*', '', title or '', flags=re.IGNORECASE)
     text = re.sub(r'\s+#\d+\s*$', '', text).strip()
-    if not text or re.match(r'^CONTEXT:', text, re.I):
+    if not text or re.match(r'^CONTEXT:', text, re.IGNORECASE):
         message = str(message or '')
         match = re.search(r'(?im)^\s*TASK:\s*', message)
         text = message[match.end():] if match else message
-        text = next((line.strip() for line in text.splitlines() if line.strip() and not re.match(r'^\s*CONTEXT:', line, re.I)), '')
+        text = next((line.strip() for line in text.splitlines() if line.strip() and not re.match(r'^\s*CONTEXT:', line, re.IGNORECASE)), '')
         text = re.split(r'(?<=[.!?])\s', text, maxsplit=1)[0]
     if len(text) > 60:
         text = text[:61].rsplit(' ', 1)[0] or text[:60]
@@ -107,7 +107,7 @@ def _pricing_entry(model, provider, base_url):
             lookup = _pricing_table()
             extra = {'base_url': base_url} if base_url and 'base_url' in inspect.signature(lookup).parameters else {}
             _PRICES[key] = lookup(model, provider=provider, **extra)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - pricing lookup failures must not break metrics
             if not PRICING_ERRORS:
                 logger.warning('hermes-metrics: price table unavailable: %r', error)
             PRICING_ERRORS.add(type(error).__name__)
@@ -117,7 +117,7 @@ def _pricing_entry(model, provider, base_url):
 
 def price_usage(model, provider, usage):
     """{'billing': included|billed|unknown, 'cost_usd': API-equivalent cost or None} of a usage row."""
-    model = re.sub(r'\[1m\]$', '', model or '', flags=re.I)
+    model = re.sub(r'\[1m\]$', '', model or '', flags=re.IGNORECASE)
     provider = provider or None
     included = provider == 'openai-codex' or 'subscription' in (provider or '') or usage.get('cost_status') == 'included'
     billing = 'included' if included else 'billed' if provider else 'unknown'

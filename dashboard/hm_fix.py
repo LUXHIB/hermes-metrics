@@ -2,19 +2,21 @@
 import collections
 import contextlib
 import datetime as dt
-import logging
-import json
 import importlib.util
+import json
+import logging
 import os
-import subprocess
-import sys
 import secrets
 import sqlite3
+import subprocess
+import sys
 import threading
 from pathlib import Path
 
 try:
-    from . import hm_core as core, hm_insights as insights, hm_summary as summary
+    from . import hm_core as core
+    from . import hm_insights as insights
+    from . import hm_summary as summary
     from .hm_events import profile_name
 except ImportError:
     import hm_core as core
@@ -221,7 +223,7 @@ def run_kanban(home, args, body):
     try:
         location = Path(kb.__file__).resolve().parents[1] if kb else Path(importlib.util.find_spec('hermes_cli').origin).resolve().parents[1]
         result = subprocess.run([sys.executable, '-m', 'hermes_cli.main', '-p', profile_name(home), 'kanban', *args],
-                                cwd=location, env=env, input=body, text=True, capture_output=True, timeout=60)
+                                cwd=location, env=env, input=body, text=True, capture_output=True, timeout=60, check=False)
         if result.returncode:
             logger.error('hermes-metrics: Kanban CLI failed: %s', result.stderr)
             raise Unavailable()
@@ -242,7 +244,7 @@ def create(days, key, token, board, home):
             raise Unavailable()
         if key in available['cards']:
             return dict(available['cards'][key], created=False)
-        kb, _, boards, _ = target
+        _, _, boards, _ = target
         if board not in [b['slug'] for b in boards]:
             raise UnknownBoard()
         shown = PREVIEWS.get(token)

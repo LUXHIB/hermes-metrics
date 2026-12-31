@@ -41,10 +41,10 @@ export async function makePage({width=1280, desktop=false, server={}, thrown=nul
       if(name==='fix') { const req=route.request(); server.posts ||= []; server.posts.push({method:req.method(),body:req.postDataJSON()}); if(server.fixDelay) await new Promise(resolve=>setTimeout(resolve,server.fixDelay)); if(server.fixStatus) return route.fulfill({status:server.fixStatus,json:{detail:'error'}}); return route.fulfill({json:{board:'fictional',card_id:'t_1234567890abcdef',status:'ready',created:true}}); }
       if(server.delay) await new Promise(resolve=>setTimeout(resolve,server.delay));
       if(path.endsWith('/quota/reserve')) {
-        const request=route.request(), body=request.postDataJSON(); (server.reserves ||= []).push({method:request.method(),body});
+        const request=route.request(), body=request.postDataJSON(); server.reserves ||= []; server.reserves.push({method:request.method(),body});
         if(server.reserveDelay) await new Promise(resolve=>setTimeout(resolve,server.reserveDelay));
         if(server.reserveStatus) return route.fulfill({status:server.reserveStatus,json:{detail:'error'}});
-        (server.reserveValues ||= {})[body.subscription]=body.percent;
+        server.reserveValues ||= {}; server.reserveValues[body.subscription]=body.percent;
         return route.fulfill({json:quotaFixture(server)});
       }
       const status=['summary','insights','quota','context'].includes(name) ? server.status?.[name] : 404;
@@ -104,7 +104,7 @@ const french=/[àâäçéèêëîïôöùûüœ]|(?<![\w-])(le|la|les|des|une|po
 /** Every string the page holds, hidden ones and tooltips included, that looks French. */
 export const frenchIn = async page => (await page.evaluate(()=>{
   const found=[], walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest('script,style')?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
-  for(let n;(n=walker.nextNode());)found.push(n.textContent);
+  for(let n=walker.nextNode();n;n=walker.nextNode())found.push(n.textContent);
   for(const n of document.body.querySelectorAll('*'))for(const a of ['title','data-tip','data-label','aria-label','placeholder','alt'])if(n.getAttribute(a))found.push(n.getAttribute(a));
   return found;
 })).filter(text=>french.test(text));
