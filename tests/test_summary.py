@@ -6,7 +6,9 @@ from contextlib import closing
 
 import pytest
 
-from dashboard import hm_core, hm_insights as insights, hm_summary as summary
+from dashboard import hm_core
+from dashboard import hm_insights as insights
+from dashboard import hm_summary as summary
 from dashboard.hm_events import EventRecorder
 
 SUB = 'claude-subscription-directsdk-experimental'
@@ -592,9 +594,8 @@ def test_stored_summary_freshness_and_contract(tmp_path):
 def test_readonly_connection_rejects_writes(tmp_path):
     path = tmp_path / 'state.db'
     run_sql(path, 'create table t(x)')
-    with summary.ro(path) as db:
-        with pytest.raises(sqlite3.OperationalError, match='readonly'):
-            db.execute('insert into t values(1)')
+    with summary.ro(path) as db, pytest.raises(sqlite3.OperationalError, match='readonly'):
+        db.execute('insert into t values(1)')
     with pytest.raises(sqlite3.ProgrammingError):
         db.execute('select 1')
 

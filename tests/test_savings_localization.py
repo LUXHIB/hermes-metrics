@@ -1,11 +1,12 @@
-from dashboard import hm_insights as insights
-from dashboard import hm_fix
 import pytest
+
+from dashboard import hm_fix
+from dashboard import hm_insights as insights
 
 
 def test_generated_cache_insight_has_french_without_changing_english():
     models = {'acme-big': {'cost': 100, 'write': 25, 'tokens': {'input': 100, 'cache_read': 0, 'cache_write': 0}, 'daily': {}}}
-    found = dict((item['id'], item) for _, item in insights.find_leads(1, 0, 1, models, {}, []))
+    found = {item['id']: item for _, item in insights.find_leads(1, 0, 1, models, {}, [])}
     assert found['cache-writes']['text'] == 'Saving context to the cache cost $25.00, 25% of the total. acme-big spends the most on it.'
     assert found['cache-writes']['fr']['text'] == 'La mise en cache du contexte a coûté 25,00 $ US, soit 25 % du total. acme-big y consacre le plus.'
     assert found['cache-writes']['fr']['action']

@@ -7,10 +7,11 @@ import time
 from pathlib import Path
 
 try:
-    from . import hm_summary as summary, hm_core as core
+    from . import hm_core as core
+    from . import hm_summary as summary
 except ImportError:
-    import hm_summary as summary
     import hm_core as core
+    import hm_summary as summary
 
 LOCK = threading.Lock()
 WORKING = set()

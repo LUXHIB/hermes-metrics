@@ -6,9 +6,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-
-from dashboard import hm_core, hm_insights as insights, hm_summary as summary
 from test_summary import add_session, count_also, isolated, make_state, run_sql  # noqa: F401 (isolated is a fixture)
+
+from dashboard import hm_core
+from dashboard import hm_insights as insights
+from dashboard import hm_summary as summary
 
 # Dollars per million tokens, per bucket, of invented models: no rule may know a model by name.
 RATES = {'acme-big': 10, 'acme-mid': 5, 'acme-small': 1, 'acme-close': 8, 'other-cheap': 6, 'tiered': 1}
@@ -29,7 +31,7 @@ def empty_summary(days, home):
 
 
 @pytest.fixture(autouse=True)
-def prices(isolated, monkeypatch):
+def prices(isolated, monkeypatch):  # noqa: F811 - pytest injects the imported fixture
     def lookup(model, provider=None, base_url=None):
         if model not in RATES:
             return None
@@ -135,7 +137,7 @@ def test_simple_tasks_lead_comes_from_the_summary_at_response_time(tmp_path):
         spend(state, model, model, 86400 * (30 + i), input=1)
     value = calculate(7, tmp_path)
     columns = summary.TASK_COLUMNS
-    row = lambda model, level, cost: [dict(model=model, level=level, cost_usd=cost).get(c) for c in columns]
+    row = lambda model, level, cost: [{'model': model, 'level': level, 'cost_usd': cost}.get(c) for c in columns]
     tasks = {'task_columns': columns, 'tasks': [row('acme-big', 'simple', 30), row('acme-big', 'simple', 10),
                                                row('acme-big', 'hard', 500), row('acme-mid', 'simple', None)]}
     found = next(x for x in insights.present(value, tasks)['leads'] if x['id'] == 'simple-on-expensive-model')

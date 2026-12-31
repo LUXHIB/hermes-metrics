@@ -4,8 +4,8 @@ import queue
 import sqlite3
 import threading
 import time
-from pathlib import Path
 from collections.abc import Mapping
+from pathlib import Path
 
 host_home = None
 
@@ -36,7 +36,7 @@ class EventRecorder:
     def _enqueue(self, kind, payload):
         try:
             self.queue.put_nowait((kind, payload))
-        except Exception:
+        except Exception:  # noqa: BLE001, S110 - best-effort recording must not interrupt the host or worker
             pass
 
     def api_call(self, **payload):
@@ -81,13 +81,13 @@ class EventRecorder:
                         except ImportError:
                             import hm_quota
                         hm_quota.sample_readings(self.home)
-                    except Exception:
+                    except Exception:  # noqa: BLE001, S110 - best-effort recording must not interrupt the host or worker
                         pass
-            except Exception:
+            except Exception:  # noqa: BLE001 - best-effort recording must not interrupt the host or worker
                 if db:
                     try:
                         db.rollback()
-                    except Exception:
+                    except Exception:  # noqa: BLE001, S110 - best-effort recording must not interrupt the host or worker
                         pass
             finally:
                 self.queue.task_done()

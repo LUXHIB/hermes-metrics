@@ -4,7 +4,6 @@ import sys
 import time
 from pathlib import Path
 
-
 SCRIPT = Path(__file__).resolve().parents[1] / 'dashboard/hm_quota.py'
 
 
@@ -53,6 +52,7 @@ def test_missing_quota_file_is_reported(tmp_path):
 
 def test_estimates_merge_profiles_and_exhausted_window(tmp_path, monkeypatch):
     import sqlite3
+
     from dashboard import hm_quota
     now = time.time()
     monkeypatch.setattr(hm_quota.time, 'time', lambda: now)
@@ -90,6 +90,7 @@ def test_estimates_merge_profiles_and_exhausted_window(tmp_path, monkeypatch):
 def test_quota_http_validation(tmp_path):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
     from dashboard.plugin_api import router
     now = time.time()
     reading = tmp_path / 'reading.json'
@@ -130,6 +131,7 @@ def test_scope_expired_and_provider_staleness(tmp_path):
 
 def test_hook_sampling_does_not_drop_call(tmp_path):
     import sqlite3
+
     from dashboard.hm_events import EventRecorder
     now = time.time()
     reading = tmp_path / 'reading.json'

@@ -11,8 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 if importlib.util.find_spec('hermes_sdk') is None:
     sys.path.append(str(Path.home() / '.hermes/hermes-agent'))
 
-from dashboard import hm_events, hm_core, hm_fix, hm_context
+from dashboard import hm_context, hm_core, hm_events, hm_fix
 from dashboard.plugin_api import wire
+
 wire(hm_events, hm_core, hm_fix, hm_context)
 
 

@@ -32,7 +32,7 @@ def timestamp(value):
     if number(value):
         return value
     try:
-        parsed = dt.datetime.fromisoformat(value.replace('Z', '+00:00'))
+        parsed = dt.datetime.fromisoformat(value.replace('Z', '+00:00'))  # noqa: FURB162 - accepts Z on Python versions before 3.11
         return parsed.timestamp() if parsed.tzinfo else None
     except (ValueError, TypeError, AttributeError, OverflowError):
         return None
@@ -65,7 +65,7 @@ def window_info(window):
         elif re.fullmatch(r'week|weekly|current week|semaine', name):
             length = 604800
         elif re.fullmatch(r'month|monthly allowance|monthly|mois', name) and reset is not None:
-            end = dt.datetime.fromtimestamp(reset, dt.timezone.utc)
+            end = dt.datetime.fromtimestamp(reset, dt.timezone.utc)  # noqa: UP017 - retain compatibility with Python before 3.11
             month = end.month - 1 or 12
             year = end.year - (end.month == 1)
             start = end.replace(year=year, month=month, day=min(end.day, calendar.monthrange(year, month)[1]))
@@ -93,7 +93,7 @@ def sample(home, data, now, errors):
         for window in provider.get('windows', []) if isinstance(provider.get('windows'), list) else []:
             if not isinstance(window, dict):
                 continue
-            label, _, reset, length = window_info(window)
+            label, _, reset, _ = window_info(window)
             used = window.get('used_percent')
             if label and reset is not None and reset > now and number(used) and 0 <= used <= 100:
                 rows.append((at, provider['id'], label, used, reset))
@@ -146,8 +146,8 @@ def card_history(home, selected, now, errors):
                 cards.extend(tuple(r) for r in db.execute(f"SELECT status,{pin} FROM tasks WHERE status IN ('running','ready')"))
         except sqlite3.Error as error:
             errors.append('Kanban unavailable: ' + str(error))
-    for home in selected.values():
-        path = home / 'state.db'
+    for selected_home in selected.values():
+        path = selected_home / 'state.db'
         if not path.exists():
             continue
         try:
@@ -183,7 +183,7 @@ def reserves(home, errors):
     try:
         data = json.loads(path.read_text())
         if not isinstance(data, dict):
-            raise ValueError('invalid reserves')
+            raise ValueError('invalid reserves')  # noqa: TRY004 - handled as invalid data with JSON decoding errors
         return {k: v for k, v in data.items() if type(v) is int and 0 <= v <= 100}
     except (OSError, ValueError) as error:
         errors.append('Reserves unavailable: ' + str(error))

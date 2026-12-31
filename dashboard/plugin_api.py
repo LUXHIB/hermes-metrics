@@ -2,11 +2,12 @@
 import json
 import sys
 from pathlib import Path
+
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
-from hermes_constants import get_hermes_home
 from hermes_cli import kanban_db, profiles
+from hermes_constants import get_hermes_home
+from pydantic import BaseModel, Field
 
 # Hermes remounts this file but does not evict the helper modules' plain names.
 # Evict only helpers loaded from this plugin, never similarly named modules elsewhere.
@@ -20,13 +21,13 @@ for _name, _module in list(sys.modules.items()):
         except (OSError, ValueError):
             pass
 sys.path.insert(0, str(_dashboard))
-import hm_summary as aggregation
-import hm_insights as insights
-import hm_fix as fix
-import hm_events as events
-import hm_core as core
-import hm_quota as quota
 import hm_context as context
+import hm_core as core
+import hm_events as events
+import hm_fix as fix
+import hm_insights as insights
+import hm_quota as quota
+import hm_summary as aggregation
 
 
 def _pricing_table():
@@ -116,7 +117,7 @@ def _fix(call, *args):
         raise HTTPException(status_code=422, detail='Unknown board')
     except fix.Unavailable:
         raise HTTPException(status_code=503, detail='Kanban unavailable')
-    except Exception:
+    except Exception:  # noqa: BLE001 - translate unexpected card failures to service unavailable
         fix.logger.exception('hermes-metrics: cannot prepare or create the investigation card')
         raise HTTPException(status_code=503, detail='Kanban unavailable')
 

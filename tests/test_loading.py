@@ -6,7 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from dashboard import hm_summary as summary, hm_insights as insights
+from dashboard import hm_insights as insights
+from dashboard import hm_summary as summary
 
 
 @pytest.fixture(autouse=True)
@@ -103,12 +104,12 @@ def test_opening_an_empty_cache_from_many_threads(tmp_path, monkeypatch):
         monkeypatch.setenv('HERMES_METRICS_CACHE_DIR', str(tmp_path / f'cache{attempt}'))
         barrier = threading.Barrier(12)
 
-        def open_cache():
+        def open_cache(barrier=barrier):
             barrier.wait(5)
             try:
                 with closing(summary.cache(tmp_path)) as db:
                     db.execute('SELECT * FROM summaries').fetchall()
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - collect all worker exceptions for the test assertion
                 errors.append(repr(error))
 
         workers = [threading.Thread(target=open_cache) for _ in range(12)]

@@ -1,5 +1,11 @@
 from dashboard import hm_core
-from dashboard.hm_core import complexity, extract_turns, link_kanban_session, price_usage, subagent_title
+from dashboard.hm_core import (
+    complexity,
+    extract_turns,
+    link_kanban_session,
+    price_usage,
+    subagent_title,
+)
 
 
 def test_worktree_index_prefers_deepest_and_first_truthy_name(tmp_path):
