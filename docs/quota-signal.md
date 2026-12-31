@@ -22,7 +22,7 @@ Ids map to Hermes providers: `claude` (`claude-subscription-directsdk-experiment
 ## Reading the signal
 
 ```sh
-python3 <plugin folder>/dashboard/hm_quota.py --home ~/.hermes   # Hermes's own python (needs PyYAML)
+python3 <plugin folder>/dashboard/hm_quota.py --home ~/.hermes   # Hermes's own python (needs ruamel.yaml, which comes with Hermes)
 ```
 
 The same JSON answers `GET /api/plugins/hermes-metrics/quota`. It is computed when asked.

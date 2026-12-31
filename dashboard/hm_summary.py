@@ -135,8 +135,11 @@ def cache(home):
 
 
 def read_config(home):
-    import yaml
-    return yaml.safe_load((Path(home) / 'config.yaml').read_text()) or {}
+    from ruamel.yaml import YAML  # comes with Hermes; PyYAML may not
+    parser = YAML(typ='safe')
+    parser.version = (1, 1)  # yes/no are booleans, as in Hermes
+    parser.allow_duplicate_keys = True
+    return parser.load((Path(home) / 'config.yaml').read_text()) or {}
 
 
 def zone(home):
