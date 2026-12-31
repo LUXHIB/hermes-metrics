@@ -1,0 +1,23 @@
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  title:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Conventional Commit title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        shell: bash
+        run: |
+          if [[ "$PR_TITLE" != *$'\n'* && "$PR_TITLE" != *$'\r'* && "$PR_TITLE" =~ ^[a-z]+(\([^()[:space:]]+\))?!?:\ [^[:space:]].*$ ]]; then
+            exit 0
+          fi
+          echo 'PR title must use type(optional-scope)!: subject' >&2
+          exit 1
